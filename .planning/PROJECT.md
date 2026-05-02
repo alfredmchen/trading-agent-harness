@@ -17,6 +17,7 @@ A flexible agent framework where LLM agents can be composed, evaluated, and depl
 ### Active
 
 - [ ] Agent interface: pluggable agent contract (inputs, outputs, reasoning traces)
+- [ ] LLM provider abstraction: agents use a provider-agnostic interface — swap Claude, GPT-4o, Gemini, or any OpenAI-compatible model per agent without rewriting agent logic
 - [ ] Multi-agent coordination: agents can share signals and reasoning with other agents
 - [ ] Data ingestion: OHLCV price data + news/sentiment feeds as agent inputs
 - [ ] Risk guardrails: position limits, stop losses, max drawdown enforced by harness (not agent)
@@ -55,6 +56,7 @@ Multi-agent collaboration design is deliberately left flexible — the framework
 | Full risk guardrails owned by harness | Real capital at risk; agents should not be trusted to self-limit | — Pending |
 | Python | Rich trading + AI ecosystem; standard for quant/ML work | — Pending |
 | Flexible multi-agent topology | Don't commit to hierarchical vs. ensemble before understanding requirements | — Pending |
+| LLM provider abstraction layer | User wants to swap Claude, GPT-4o, Gemini freely; no vendor lock-in; enables per-agent model selection and cost optimization | — Pending |
 
 ## Evolution
 
