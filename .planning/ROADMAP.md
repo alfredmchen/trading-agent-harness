@@ -30,7 +30,13 @@ Decimal phases appear between their surrounding integers in numeric order.
   2. The clock abstraction returns consistent time in both real-time and simulated modes — the same consumer code runs in both without modification
   3. Triggering the kill switch (manual, max drawdown threshold, or daily loss limit) halts the harness before any order is submitted — confirmed in a test run
   4. API keys are loaded through the secrets manager and are absent from source code, git history, and plain environment variables — confirmed by grepping the repo
-**Plans**: TBD
+**Plans**: 5 plans
+Plans:
+- [ ] 01-01-PLAN.md — Project scaffold: pyproject.toml, src/ layout, .gitignore, .env.example, conftest
+- [ ] 01-02-PLAN.md — Event types + EventBus: events.py, bus.py, full test coverage (INFRA-01)
+- [ ] 01-03-PLAN.md — Clock abstraction: Clock ABC, LiveClock, SimulatedClock, test coverage (INFRA-02)
+- [ ] 01-04-PLAN.md — Kill switch + circuit breakers: RiskState, KillSwitch, CircuitBreakerMiddleware (INFRA-03)
+- [ ] 01-05-PLAN.md — Settings + secrets: BaseSettings, load_settings(), .env, test coverage (INFRA-04)
 **UI hint**: no
 
 ### Phase 2: Data Pipeline
@@ -99,7 +105,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Core Infrastructure & Safety | 0/TBD | Not started | - |
+| 1. Core Infrastructure & Safety | 0/5 | Not started | - |
 | 2. Data Pipeline | 0/TBD | Not started | - |
 | 3. Single-Agent Loop & Paper Trading | 0/TBD | Not started | - |
 | 4. Observability | 0/TBD | Not started | - |
