@@ -50,9 +50,14 @@ class IndicatorEngine:
     5. Add the key/value to the values dict in the IndicatorEvent publish call
     """
 
-    def __init__(self, bus: EventBus, settings: IndicatorSettings) -> None:
+    def __init__(self, bus: EventBus, settings: IndicatorSettings,
+                 quality_monitor=None) -> None:
         self._bus = bus
         self._settings = settings
+        # Optional DataQualityMonitor reference. When provided, bars for halted symbols
+        # are dropped before feeding talipp indicators, preventing corrupted OHLCV data
+        # from poisoning indicator state and emitting bad IndicatorEvents (CR-02).
+        self._quality_monitor = quality_monitor
         # Keyed by (symbol, interval) so the same symbol on multiple timeframes is independent
         self._state: dict[tuple[str, str], SymbolIndicatorState] = {}
 
@@ -73,6 +78,11 @@ class IndicatorEngine:
         return self._state[key]
 
     async def _on_bar(self, event: BarEvent) -> None:
+        # CR-02: gate on quality monitor halt state. If the symbol has been halted
+        # due to anomalous tick / bar gap / stale feed, do not feed the corrupted
+        # data into talipp indicators or emit IndicatorEvent with bad values.
+        if self._quality_monitor and event.symbol in self._quality_monitor.halted_symbols:
+            return
         state = self._get_or_create_state(event.symbol, event.interval)
         bar_date = event.bar_start_time.date()
 

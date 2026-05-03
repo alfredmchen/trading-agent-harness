@@ -44,8 +44,14 @@ class DataPipeline:
         self._settings = settings
 
         # Pitfall 5: subscribers MUST be created before bus.start()
-        self.indicator_engine = IndicatorEngine(bus=bus, settings=settings.indicators)
+        # CR-02: quality_monitor must be constructed FIRST so it can be injected
+        # into IndicatorEngine, which gates bar processing on halted_symbols.
         self.quality_monitor = DataQualityMonitor(bus=bus, clock=clock)
+        self.indicator_engine = IndicatorEngine(
+            bus=bus,
+            settings=settings.indicators,
+            quality_monitor=self.quality_monitor,
+        )
 
         # Adapters are constructed lazily in start() so we can decide based on
         # available credentials. This avoids ValueError on missing Alpaca creds
