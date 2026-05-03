@@ -111,9 +111,32 @@ class AlpacaAdapter:
 
         Uses _run_forever() (Pitfall 2): NEVER call .run() — it calls asyncio.run()
         internally which conflicts with the existing event loop.
+
+        WR-03 — KNOWN FRAGILE DEPENDENCY on alpaca-py internals:
+        _run_forever() is a private API (leading underscore) that is NOT documented
+        as stable. It was chosen as the only event-loop-compatible entry point per
+        alpaca-py GitHub issues #193 and #476. A patch release of alpaca-py could
+        rename or remove it. The version is pinned to alpaca-py==0.43.4 in
+        pyproject.toml; verify the lockfile enforces this on every dependency update.
+        If _run_forever() disappears, wrap the stream with threading.Thread instead.
         """
         self._stock_stream.subscribe_bars(self._on_bar, *symbols)
         self._news_stream.subscribe_news(self._on_news, "*")
+        # WR-03: runtime guard — fail fast with a clear message if alpaca-py removes
+        # this private method rather than crashing with an opaque AttributeError.
+        if not hasattr(self._stock_stream, "_run_forever"):
+            raise RuntimeError(
+                "alpaca-py does not expose StockDataStream._run_forever(); "
+                "the Pitfall 2 workaround is broken. Check the alpaca-py changelog "
+                "and update AlpacaAdapter.run() accordingly. "
+                "(See alpaca-py GitHub issues #193 and #476)"
+            )
+        if not hasattr(self._news_stream, "_run_forever"):
+            raise RuntimeError(
+                "alpaca-py does not expose NewsDataStream._run_forever(); "
+                "the Pitfall 2 workaround is broken. Check the alpaca-py changelog "
+                "and update AlpacaAdapter.run() accordingly."
+            )
         # Pitfall 2: NEVER call .run() — it calls asyncio.run() internally
         await asyncio.gather(
             asyncio.create_task(self._stock_stream._run_forever()),
