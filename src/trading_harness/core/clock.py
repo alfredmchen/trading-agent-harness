@@ -56,7 +56,10 @@ class SimulatedClock(Clock):
     """
 
     def __init__(self, start: datetime | None = None) -> None:
-        self._now: datetime = start or datetime(2024, 1, 1, tzinfo=timezone.utc)
+        start = start or datetime(2024, 1, 1, tzinfo=timezone.utc)
+        if start.tzinfo is None:
+            raise ValueError("SimulatedClock requires a timezone-aware datetime (use tzinfo=timezone.utc)")
+        self._now: datetime = start
 
     def now(self) -> datetime:
         return self._now
@@ -71,4 +74,6 @@ class SimulatedClock(Clock):
 
     def set_time(self, t: datetime) -> None:
         """Jump to an arbitrary timestamp. Used in test setup."""
+        if t.tzinfo is None:
+            raise ValueError("SimulatedClock requires a timezone-aware datetime (use tzinfo=timezone.utc)")
         self._now = t

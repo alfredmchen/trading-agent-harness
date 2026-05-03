@@ -107,7 +107,7 @@ def load_settings(_env_file: Optional[str] = None) -> Settings:
         missing = [
             str(e["loc"][0])
             for e in exc.errors()
-            if e["type"] in ("missing", "value_error.missing")
+            if e["type"] == "missing" and e.get("loc")
         ]
         lines = [
             "[trading_harness] Startup failed — missing required settings:",
