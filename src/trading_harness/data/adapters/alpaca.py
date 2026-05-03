@@ -76,16 +76,22 @@ class AlpacaAdapter:
         D-09 future-news gating: news.created_at > clock.now() triggers
         SystemEvent(DATA_QUALITY_VIOLATION) instead of NewsEvent.
         T-02-03-05: empty symbols list silently skipped (no crash).
+        CR-03: coerce naive created_at to UTC (same pattern as _on_bar) to
+            prevent TypeError when comparing offset-naive vs offset-aware datetimes.
         """
-        if news.created_at > self._clock.now():
+        # Coerce naive datetime to UTC if needed (alpaca-py may return naive for news)
+        created_at = news.created_at
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        if created_at > self._clock.now():
             logger.warning(
                 "future_dated_news_rejected",
                 headline=news.headline,
-                created_at=str(news.created_at),
+                created_at=str(created_at),
             )
             await self._bus.publish(SystemEvent(
                 kind=SystemEventKind.DATA_QUALITY_VIOLATION,
-                message=f"future-dated news rejected: published_at={news.created_at}",
+                message=f"future-dated news rejected: published_at={created_at}",
             ))
             return
         # Skip news with no symbol attribution (T-02-03-05)
@@ -95,7 +101,7 @@ class AlpacaAdapter:
             event = NewsEvent(
                 symbol=symbol,
                 headline=news.headline,
-                published_at=news.created_at,
+                published_at=created_at,
                 source="alpaca",
             )
             await self._bus.publish(event)
