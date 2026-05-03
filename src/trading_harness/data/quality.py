@@ -131,16 +131,32 @@ class DataQualityMonitor:
             message=f"[{check}] {message}",
         ))
 
+    def register_symbol(self, symbol: str) -> None:
+        """Pre-register a per-symbol asyncio.Event before launching _stale_monitor.
+
+        Must be called synchronously BEFORE starting the _stale_monitor task so
+        that _on_bar() can signal the event from the very first bar, eliminating
+        the race window where early bars are invisible to the watchdog (WR-05).
+        """
+        if symbol not in self._bar_received:
+            self._bar_received[symbol] = asyncio.Event()
+
     async def _stale_monitor(self, symbol: str, interval_seconds: float) -> None:
         """Per-symbol stale-feed watcher. Run as a separate asyncio.Task per symbol.
 
         Resets a deadline of 2x interval_seconds each time a BarEvent arrives.
         On TimeoutError emits SystemEvent(DATA_QUALITY_VIOLATION) and continues
         watching (does not exit — a temporarily-stale feed may recover).
+
+        Call register_symbol(symbol) before creating this task to avoid the race
+        where early bars arrive before the Event is registered here (WR-05).
         """
         deadline = 2.0 * interval_seconds
-        event = asyncio.Event()
-        self._bar_received[symbol] = event
+        # Use the pre-registered event if available; fall back to creating one here
+        # for backwards compatibility with direct task creation in tests.
+        if symbol not in self._bar_received:
+            self._bar_received[symbol] = asyncio.Event()
+        event = self._bar_received[symbol]
         try:
             while True:
                 event.clear()
