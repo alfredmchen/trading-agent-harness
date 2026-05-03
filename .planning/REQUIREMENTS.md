@@ -14,10 +14,10 @@
 
 ### Data Pipeline
 
-- [ ] **DATA-01**: Harness ingests OHLCV bar data from at least one crypto exchange and one equities feed (required dependency for indicators and agent reasoning)
-- [ ] **DATA-02**: Harness ingests news and sentiment feeds with validated timestamps — news items are gated to prevent future-data leakage
-- [ ] **DATA-03**: Harness computes configurable technical indicators (moving averages, RSI, volume metrics) on bar data and delivers them as agent inputs
-- [ ] **DATA-04**: Data pipeline validates data quality: detects stale feeds, gaps in bar data, and anomalous ticks before delivering to agents
+- [x] **DATA-01**: Harness ingests OHLCV bar data from at least one crypto exchange and one equities feed (required dependency for indicators and agent reasoning)
+- [x] **DATA-02**: Harness ingests news and sentiment feeds with validated timestamps — news items are gated to prevent future-data leakage
+- [x] **DATA-03**: Harness computes configurable technical indicators (moving averages, RSI, volume metrics) on bar data and delivers them as agent inputs
+- [x] **DATA-04**: Data pipeline validates data quality: detects stale feeds, gaps in bar data, and anomalous ticks before delivering to agents
 
 ### Agent Framework
 
@@ -75,10 +75,10 @@
 | INFRA-02 | Phase 1 | Pending |
 | INFRA-03 | Phase 1 | Pending |
 | INFRA-04 | Phase 1 | Pending |
-| DATA-01 | Phase 2 | Pending |
-| DATA-02 | Phase 2 | Pending |
-| DATA-03 | Phase 2 | Pending |
-| DATA-04 | Phase 2 | Pending |
+| DATA-01 | Phase 2 | Implemented |
+| DATA-02 | Phase 2 | Implemented |
+| DATA-03 | Phase 2 | Implemented |
+| DATA-04 | Phase 2 | Implemented |
 | AGENT-01 | Phase 3 | Pending |
 | AGENT-02 | Phase 3 | Pending |
 | AGENT-04 | Phase 3 | Pending |
@@ -97,4 +97,4 @@
 
 ---
 *Requirements defined: 2026-05-02*
-*Last updated: 2026-05-02 after roadmap creation*
+*Last updated: 2026-05-02 after Phase 2 implementation*
