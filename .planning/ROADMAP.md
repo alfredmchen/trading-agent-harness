@@ -32,11 +32,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   4. API keys are loaded through the secrets manager and are absent from source code, git history, and plain environment variables — confirmed by grepping the repo
 **Plans**: 5 plans
 Plans:
-- [ ] 01-01-PLAN.md — Project scaffold: pyproject.toml, src/ layout, .gitignore, .env.example, conftest
-- [ ] 01-02-PLAN.md — Event types + EventBus: events.py, bus.py, full test coverage (INFRA-01)
-- [ ] 01-03-PLAN.md — Clock abstraction: Clock ABC, LiveClock, SimulatedClock, test coverage (INFRA-02)
-- [ ] 01-04-PLAN.md — Kill switch + circuit breakers: RiskState, KillSwitch, CircuitBreakerMiddleware (INFRA-03)
-- [ ] 01-05-PLAN.md — Settings + secrets: BaseSettings, load_settings(), .env, test coverage (INFRA-04)
+- [x] 01-01-PLAN.md — Project scaffold: pyproject.toml, src/ layout, .gitignore, .env.example, conftest
+- [x] 01-02-PLAN.md — Event types + EventBus: events.py, bus.py, full test coverage (INFRA-01)
+- [x] 01-03-PLAN.md — Clock abstraction: Clock ABC, LiveClock, SimulatedClock, test coverage (INFRA-02)
+- [x] 01-04-PLAN.md — Kill switch + circuit breakers: RiskState, KillSwitch, CircuitBreakerMiddleware (INFRA-03)
+- [x] 01-05-PLAN.md — Settings + secrets: BaseSettings, load_settings(), .env, test coverage (INFRA-04)
 **UI hint**: no
 
 ### Phase 2: Data Pipeline
