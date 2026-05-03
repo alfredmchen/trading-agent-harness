@@ -53,8 +53,8 @@ Plans:
 - [x] 02-01-PLAN.md — Events + Settings extension: BarEvent fields, IndicatorEvent, NewsEvent, DATA_QUALITY_VIOLATION, IndicatorSettings, install ccxt/alpaca-py/talipp (DATA-01..04 schema)
 - [x] 02-02-PLAN.md — BinanceAdapter: ccxt.pro WebSocket OHLCV streaming with closed-bar dedup (DATA-01)
 - [x] 02-03-PLAN.md — AlpacaAdapter + StubNewsAdapter: equity bars + news with future-date gating; synthetic crypto news (DATA-01, DATA-02)
-- [ ] 02-04-PLAN.md — IndicatorEngine: talipp SMA/RSI/VWAP with warmup suppression and UTC daily VWAP reset (DATA-03)
-- [ ] 02-05-PLAN.md — DataQualityMonitor: anomalous tick / bar gap / stale feed checks with per-symbol halt (DATA-04)
+- [x] 02-04-PLAN.md — IndicatorEngine: talipp SMA/RSI/VWAP with warmup suppression and UTC daily VWAP reset (DATA-03)
+- [x] 02-05-PLAN.md — DataQualityMonitor: anomalous tick / bar gap / stale feed checks with per-symbol halt (DATA-04)
 - [ ] 02-06-PLAN.md — DataPipeline composition + integration tests + REQUIREMENTS.md traceability (DATA-01..04)
 **UI hint**: no
 
