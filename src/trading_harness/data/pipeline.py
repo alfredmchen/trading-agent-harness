@@ -24,7 +24,7 @@ from trading_harness.core.clock import Clock
 from trading_harness.data.adapters.binance import BinanceAdapter
 from trading_harness.data.adapters.stub_news import StubNewsAdapter
 from trading_harness.data.indicators import IndicatorEngine
-from trading_harness.data.quality import DataQualityMonitor
+from trading_harness.data.quality import DataQualityMonitor, _parse_interval
 
 logger = structlog.get_logger(__name__)
 
@@ -85,6 +85,18 @@ class DataPipeline:
                     name="binance_adapter",
                 )
             )
+            # CR-01: launch per-symbol stale-feed watchdog tasks (D-14 check (c)).
+            # register_symbol() pre-registers the asyncio.Event (WR-05) BEFORE the
+            # task starts so bars arriving immediately are not invisible to the monitor.
+            interval_seconds = _parse_interval(binance_timeframe).total_seconds()
+            for symbol in binance_symbols:
+                self.quality_monitor.register_symbol(symbol)
+                self._adapter_tasks.append(
+                    asyncio.create_task(
+                        self.quality_monitor._stale_monitor(symbol, interval_seconds),
+                        name=f"stale_monitor_{symbol}",
+                    )
+                )
 
         # Alpaca -- equity OHLCV + news (skip silently if no credentials)
         if alpaca_symbols:
@@ -99,6 +111,16 @@ class DataPipeline:
                         name="alpaca_adapter",
                     )
                 )
+                # CR-01: stale-feed watchdogs for Alpaca symbols (1m minute bars)
+                alpaca_interval_seconds = _parse_interval("1m").total_seconds()
+                for symbol in alpaca_symbols:
+                    self.quality_monitor.register_symbol(symbol)
+                    self._adapter_tasks.append(
+                        asyncio.create_task(
+                            self.quality_monitor._stale_monitor(symbol, alpaca_interval_seconds),
+                            name=f"stale_monitor_{symbol}",
+                        )
+                    )
             else:
                 logger.warning(
                     "alpaca_skipped_no_credentials",
