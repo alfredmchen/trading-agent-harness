@@ -3,15 +3,15 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: executing
-stopped_at: Phase 2 context gathered
-last_updated: "2026-05-03T05:27:28.796Z"
-last_activity: 2026-05-03 -- Phase null planning complete
+stopped_at: Phase 2 plan 02-01 complete
+last_updated: "2026-05-02T00:00:00Z"
+last_activity: 2026-05-02 -- Phase 02 plan 02-01 complete
 progress:
   total_phases: 6
   completed_phases: 1
   total_plans: 11
-  completed_plans: 5
-  percent: 45
+  completed_plans: 6
+  percent: 55
 ---
 
 # Project State
@@ -21,35 +21,36 @@ progress:
 See: .planning/PROJECT.md (updated 2026-05-02)
 
 **Core value:** A flexible agent framework where LLM agents can be composed, evaluated, and deployed — with the harness handling all orchestration, risk, and execution concerns so agents only need to reason and signal.
-**Current focus:** Phase 01 — core-infrastructure-safety
+**Current focus:** Phase 02 — data-pipeline
 
 ## Current Position
 
-Phase: 01 (core-infrastructure-safety) — EXECUTING
-Plan: 1 of 5
-Status: Ready to execute
-Last activity: 2026-05-03 -- Phase null planning complete
+Phase: 02 (data-pipeline) — EXECUTING
+Plan: 2 of 6
+Status: Executing
+Last activity: 2026-05-02 -- Phase 02 plan 02-01 (events-and-settings-extension) complete
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██████░░░░] 55%
 
 ## Performance Metrics
 
 **Velocity:**
 
-- Total plans completed: 0
-- Average duration: —
-- Total execution time: 0 hours
+- Total plans completed: 6
+- Average duration: ~15 min
+- Total execution time: ~2 hours
 
 **By Phase:**
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| Phase 01 | 5 | ~105 min | ~21 min |
+| Phase 02 (so far) | 1 | ~15 min | ~15 min |
 
 **Recent Trend:**
 
-- Last 5 plans: —
-- Trend: —
+- Last 5 plans: 01-01, 01-02, 01-03, 01-04, 01-05, 02-01
+- Trend: Consistent
 
 *Updated after each plan completion*
 
@@ -64,6 +65,8 @@ Recent decisions affecting current work:
 - Project init: Risk engine is a hard Python boundary — no LLM involvement in risk enforcement
 - Project init: Kill switch is a Phase 1 prerequisite; no live exchange connection before it exists
 - Project init: Backtesting deferred to v2; paper trading is the v1 validation mechanism
+- 02-01: alpaca_api_key/alpaca_api_secret remain Optional[str]=None in Settings — guarded at adapter construction in 02-03
+- 02-01: IndicatorSettings env override via INDICATORS__SMA_PERIOD and INDICATORS__RSI_PERIOD using env_nested_delimiter
 
 ### Pending Todos
 
@@ -83,6 +86,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-05-03T04:42:17.982Z
-Stopped at: Phase 2 context gathered
-Resume file: .planning/phases/02-data-pipeline/02-CONTEXT.md
+Last session: 2026-05-02T00:00:00Z
+Stopped at: Phase 2 plan 02-01 complete
+Resume file: .planning/phases/02-data-pipeline/02-02-PLAN.md

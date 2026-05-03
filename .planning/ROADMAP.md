@@ -50,7 +50,7 @@ Plans:
   4. A deliberately stale feed or a gap in bar data triggers a data quality alert and halts agent data delivery — verified by simulating a dropped feed
 **Plans**: 6 plans
 Plans:
-- [ ] 02-01-PLAN.md — Events + Settings extension: BarEvent fields, IndicatorEvent, NewsEvent, DATA_QUALITY_VIOLATION, IndicatorSettings, install ccxt/alpaca-py/talipp (DATA-01..04 schema)
+- [x] 02-01-PLAN.md — Events + Settings extension: BarEvent fields, IndicatorEvent, NewsEvent, DATA_QUALITY_VIOLATION, IndicatorSettings, install ccxt/alpaca-py/talipp (DATA-01..04 schema)
 - [ ] 02-02-PLAN.md — BinanceAdapter: ccxt.pro WebSocket OHLCV streaming with closed-bar dedup (DATA-01)
 - [ ] 02-03-PLAN.md — AlpacaAdapter + StubNewsAdapter: equity bars + news with future-date gating; synthetic crypto news (DATA-01, DATA-02)
 - [ ] 02-04-PLAN.md — IndicatorEngine: talipp SMA/RSI/VWAP with warmup suppression and UTC daily VWAP reset (DATA-03)
@@ -112,8 +112,8 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Core Infrastructure & Safety | 0/5 | Not started | - |
-| 2. Data Pipeline | 0/TBD | Not started | - |
+| 1. Core Infrastructure & Safety | 5/5 | Complete | 2026-05-02 |
+| 2. Data Pipeline | 1/6 | In Progress | - |
 | 3. Single-Agent Loop & Paper Trading | 0/TBD | Not started | - |
 | 4. Observability | 0/TBD | Not started | - |
 | 5. Live Broker Adapters | 0/TBD | Not started | - |
