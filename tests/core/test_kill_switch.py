@@ -22,6 +22,9 @@ def _make_bar() -> BarEvent:
         low=49000.0,
         close=50500.0,
         volume=100.0,
+        interval="1m",
+        bar_start_time=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        source="test",
     )
 
 

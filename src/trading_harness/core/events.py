@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from enum import Enum, auto
 from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class EventType(Enum):
@@ -20,6 +20,8 @@ class EventType(Enum):
     SIGNAL = auto()     # Agent trade signal (Phase 3: agent loop)
     ORDER = auto()      # Order lifecycle (Phase 3: execution)
     SYSTEM = auto()     # Harness lifecycle events (kill switch, startup, etc.)
+    INDICATOR = auto()  # Computed indicator value (Phase 2: data pipeline)
+    NEWS = auto()       # News headline event (Phase 2: data pipeline)
 
 
 class Event(BaseModel):
@@ -50,6 +52,64 @@ class BarEvent(Event):
     low: float = Field(..., gt=0)
     close: float = Field(..., gt=0)
     volume: float = Field(..., ge=0)
+    interval: str = Field(..., min_length=1, description="Bar interval, e.g. '1m', '5m', '1h'")
+    bar_start_time: datetime = Field(..., description="UTC-aware datetime when bar period opened")
+    source: str = Field(..., min_length=1, description="Adapter source, e.g. 'binance', 'alpaca'")
+
+    @field_validator("bar_start_time")
+    @classmethod
+    def _bar_start_time_utc(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            raise ValueError("bar_start_time must be timezone-aware (use tzinfo=timezone.utc)")
+        return v
+
+
+# ---------------------------------------------------------------------------
+# Indicator Events (DATA-03: technical indicators delivered as agent inputs)
+# ---------------------------------------------------------------------------
+
+class IndicatorEvent(Event):
+    """Computed technical indicator values for a single (symbol, interval, bar) tuple.
+
+    Per D-03: emitted by IndicatorEngine after each BarEvent, once warmup is complete.
+    """
+    event_type: EventType = EventType.INDICATOR
+    symbol: str = Field(..., min_length=1)
+    interval: str = Field(..., min_length=1)
+    source: str = Field(..., min_length=1)
+    bar_start_time: datetime = Field(..., description="UTC-aware bar open time this indicator pertains to")
+    values: dict[str, float] = Field(..., description="e.g. {'sma_20': 42300.5, 'rsi_14': 58.2, 'vwap': 42100.0}")
+
+    @field_validator("bar_start_time")
+    @classmethod
+    def _bar_start_time_utc(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            raise ValueError("bar_start_time must be timezone-aware (use tzinfo=timezone.utc)")
+        return v
+
+
+# ---------------------------------------------------------------------------
+# News Events (DATA-02: news/sentiment with validated timestamps)
+# ---------------------------------------------------------------------------
+
+class NewsEvent(Event):
+    """News headline event for a single symbol.
+
+    Per D-06: no pre-computed sentiment in Phase 2 — agents derive sentiment from headline text.
+    Per D-09: published_at is validated against Clock.now() at adapter boundary; future-dated news is rejected.
+    """
+    event_type: EventType = EventType.NEWS
+    symbol: str = Field(..., min_length=1)
+    headline: str = Field(..., min_length=1)
+    published_at: datetime = Field(..., description="UTC-aware datetime when news was published")
+    source: str = Field(..., min_length=1, description="e.g. 'alpaca', 'stub'")
+
+    @field_validator("published_at")
+    @classmethod
+    def _published_at_utc(cls, v: datetime) -> datetime:
+        if v.tzinfo is None:
+            raise ValueError("published_at must be timezone-aware (use tzinfo=timezone.utc)")
+        return v
 
 
 # ---------------------------------------------------------------------------
@@ -100,6 +160,7 @@ class SystemEventKind(str, Enum):
     SHUTDOWN = "shutdown"
     KILL_SWITCH_TRIGGERED = "kill_switch_triggered"
     CIRCUIT_BREAKER_TRIGGERED = "circuit_breaker_triggered"
+    DATA_QUALITY_VIOLATION = "data_quality_violation"
 
 
 class SystemEvent(Event):

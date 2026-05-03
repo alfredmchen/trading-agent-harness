@@ -18,31 +18,37 @@ from trading_harness.core.events import (
 )
 
 
+def _bar_kwargs(**overrides):
+    """Helper to build valid BarEvent kwargs (Phase 2: includes interval, bar_start_time, source)."""
+    base = dict(
+        symbol="BTC/USDT",
+        open=50000.0, high=51000.0, low=49000.0, close=50500.0, volume=100.0,
+        interval="1m",
+        bar_start_time=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        source="test",
+    )
+    base.update(overrides)
+    return base
+
+
 class TestBarEvent:
     def test_bar_event_constructs_with_required_fields(self):
-        event = BarEvent(
-            symbol="BTC/USDT",
-            open=50000.0,
-            high=51000.0,
-            low=49000.0,
-            close=50500.0,
-            volume=100.0,
-        )
+        event = BarEvent(**_bar_kwargs())
         assert event.symbol == "BTC/USDT"
         assert event.event_type == EventType.BAR
 
     def test_bar_event_has_utc_timestamp(self):
-        event = BarEvent(symbol="ETH/USDT", open=3000.0, high=3100.0, low=2900.0, close=3050.0, volume=50.0)
+        event = BarEvent(**_bar_kwargs(symbol="ETH/USDT", open=3000.0, high=3100.0, low=2900.0, close=3050.0, volume=50.0))
         assert event.timestamp.tzinfo is not None
         assert event.timestamp.tzinfo.utcoffset(event.timestamp).total_seconds() == 0
 
     def test_bar_event_is_frozen(self):
-        event = BarEvent(symbol="BTC/USDT", open=50000.0, high=51000.0, low=49000.0, close=50500.0, volume=100.0)
+        event = BarEvent(**_bar_kwargs())
         with pytest.raises((ValidationError, TypeError)):
             event.symbol = "ETH/USDT"  # type: ignore[misc]
 
     def test_bar_event_json_serializable(self):
-        event = BarEvent(symbol="BTC/USDT", open=50000.0, high=51000.0, low=49000.0, close=50500.0, volume=100.0)
+        event = BarEvent(**_bar_kwargs())
         d = event.model_dump()
         assert d["symbol"] == "BTC/USDT"
         assert "timestamp" in d
@@ -51,11 +57,11 @@ class TestBarEvent:
 
     def test_bar_event_rejects_zero_price(self):
         with pytest.raises(ValidationError):
-            BarEvent(symbol="BTC/USDT", open=0.0, high=51000.0, low=49000.0, close=50500.0, volume=100.0)
+            BarEvent(**_bar_kwargs(open=0.0))
 
     def test_bar_event_rejects_empty_symbol(self):
         with pytest.raises(ValidationError):
-            BarEvent(symbol="", open=50000.0, high=51000.0, low=49000.0, close=50500.0, volume=100.0)
+            BarEvent(**_bar_kwargs(symbol=""))
 
 
 class TestSignalEvent:
