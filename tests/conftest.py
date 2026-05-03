@@ -44,3 +44,5 @@ def mock_env(monkeypatch):
     """
     monkeypatch.setenv("BINANCE_API_KEY", "test-api-key")
     monkeypatch.setenv("BINANCE_API_SECRET", "test-api-secret")
+    monkeypatch.setenv("ALPACA_API_KEY", "test-alpaca-key")
+    monkeypatch.setenv("ALPACA_API_SECRET", "test-alpaca-secret")

@@ -42,6 +42,29 @@ class RiskSettings(BaseSettings):
     )
 
 
+class IndicatorSettings(BaseSettings):
+    """Global indicator configuration (D-04: single global config in Phase 2).
+
+    Override via .env using double-underscore delimiter:
+        INDICATORS__SMA_PERIOD=20
+        INDICATORS__RSI_PERIOD=14
+    """
+    model_config = SettingsConfigDict(
+        extra="ignore",
+    )
+
+    sma_period: int = Field(
+        default=20,
+        gt=0,
+        description="Simple moving average lookback in bars (D-05)",
+    )
+    rsi_period: int = Field(
+        default=14,
+        gt=0,
+        description="RSI lookback in bars (D-05)",
+    )
+
+
 class Settings(BaseSettings):
     """Root settings. Constructed once at startup by load_settings().
 
@@ -83,6 +106,9 @@ class Settings(BaseSettings):
 
     # --- Nested risk settings ---
     risk: RiskSettings = Field(default_factory=RiskSettings)
+
+    # --- Nested indicator settings (Phase 2: DATA-03) ---
+    indicators: IndicatorSettings = Field(default_factory=IndicatorSettings)
 
     # --- Misc ---
     log_level: str = Field(default="INFO", description="Logging level (DEBUG, INFO, WARNING, ERROR)")
