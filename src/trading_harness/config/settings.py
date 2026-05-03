@@ -130,17 +130,14 @@ def load_settings(_env_file: Optional[str] = None) -> Settings:
     try:
         return Settings(**kwargs)
     except ValidationError as exc:
-        missing = [
-            str(e["loc"][0])
-            for e in exc.errors()
-            if e["type"] == "missing" and e.get("loc")
-        ]
-        lines = [
-            "[trading_harness] Startup failed — missing required settings:",
-            *[f"  - {k}" for k in missing],
-            "",
-            "Set these in your .env file or as environment variables.",
-            "See .env.example for the full list of required keys.",
-        ]
+        # CR-04: surface ALL validation error types, not just "missing".
+        # Value-constraint violations (e.g. le=1.0 exceeded) and type errors
+        # were previously silently swallowed, producing a misleading empty error
+        # message. The input value is intentionally omitted to avoid leaking secrets.
+        lines = ["[trading_harness] Startup failed — settings validation error:"]
+        for e in exc.errors():
+            loc = ".".join(str(p) for p in e.get("loc", []))
+            lines.append(f"  - {loc}: {e['msg']} (type={e['type']})")
+        lines += ["", "Check your .env file. See .env.example for the full list."]
         print("\n".join(lines), file=sys.stderr)
         raise SystemExit(1) from exc
