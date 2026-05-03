@@ -55,7 +55,7 @@ Plans:
 - [x] 02-03-PLAN.md — AlpacaAdapter + StubNewsAdapter: equity bars + news with future-date gating; synthetic crypto news (DATA-01, DATA-02)
 - [x] 02-04-PLAN.md — IndicatorEngine: talipp SMA/RSI/VWAP with warmup suppression and UTC daily VWAP reset (DATA-03)
 - [x] 02-05-PLAN.md — DataQualityMonitor: anomalous tick / bar gap / stale feed checks with per-symbol halt (DATA-04)
-- [ ] 02-06-PLAN.md — DataPipeline composition + integration tests + REQUIREMENTS.md traceability (DATA-01..04)
+- [x] 02-06-PLAN.md — DataPipeline composition + integration tests + REQUIREMENTS.md traceability (DATA-01..04)
 **UI hint**: no
 
 ### Phase 3: Single-Agent Loop & Paper Trading
@@ -113,7 +113,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Core Infrastructure & Safety | 5/5 | Complete | 2026-05-02 |
-| 2. Data Pipeline | 1/6 | In Progress | - |
+| 2. Data Pipeline | 6/6 | Complete | 2026-05-02 |
 | 3. Single-Agent Loop & Paper Trading | 0/TBD | Not started | - |
 | 4. Observability | 0/TBD | Not started | - |
 | 5. Live Broker Adapters | 0/TBD | Not started | - |
