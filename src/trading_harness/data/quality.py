@@ -59,9 +59,9 @@ class DataQualityMonitor:
             await self._on_bar(event)
 
     @property
-    def halted_symbols(self) -> set[str]:
-        """D-13: symbols currently halted due to data quality violation. Read-only view."""
-        return self._halted_symbols
+    def halted_symbols(self) -> frozenset[str]:
+        """D-13: symbols currently halted due to data quality violation. Immutable copy."""
+        return frozenset(self._halted_symbols)
 
     async def _on_bar(self, event: BarEvent) -> None:
         symbol = event.symbol
