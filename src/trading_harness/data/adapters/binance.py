@@ -75,6 +75,12 @@ class BinanceAdapter:
 
     async def run(self, symbols: list[str], timeframe: str) -> None:
         """Run streaming loops for multiple symbols concurrently. Closes exchange on exit."""
+        if not symbols:
+            logger.warning(
+                "binance_adapter_no_symbols",
+                msg="run() called with empty symbols list — no streams started",
+            )
+            return
         tasks = [asyncio.create_task(self.stream_symbol(s, timeframe)) for s in symbols]
         try:
             await asyncio.gather(*tasks)
