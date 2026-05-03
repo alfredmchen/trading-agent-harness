@@ -48,7 +48,14 @@ Plans:
   2. News items are ingested with validated timestamps and a synthetic future-dated item is rejected — confirmed in logs
   3. Technical indicators (moving average, RSI, volume metric) are computed on bar data and are present as agent-input payloads in a test run
   4. A deliberately stale feed or a gap in bar data triggers a data quality alert and halts agent data delivery — verified by simulating a dropped feed
-**Plans**: TBD
+**Plans**: 6 plans
+Plans:
+- [ ] 02-01-PLAN.md — Events + Settings extension: BarEvent fields, IndicatorEvent, NewsEvent, DATA_QUALITY_VIOLATION, IndicatorSettings, install ccxt/alpaca-py/talipp (DATA-01..04 schema)
+- [ ] 02-02-PLAN.md — BinanceAdapter: ccxt.pro WebSocket OHLCV streaming with closed-bar dedup (DATA-01)
+- [ ] 02-03-PLAN.md — AlpacaAdapter + StubNewsAdapter: equity bars + news with future-date gating; synthetic crypto news (DATA-01, DATA-02)
+- [ ] 02-04-PLAN.md — IndicatorEngine: talipp SMA/RSI/VWAP with warmup suppression and UTC daily VWAP reset (DATA-03)
+- [ ] 02-05-PLAN.md — DataQualityMonitor: anomalous tick / bar gap / stale feed checks with per-symbol halt (DATA-04)
+- [ ] 02-06-PLAN.md — DataPipeline composition + integration tests + REQUIREMENTS.md traceability (DATA-01..04)
 **UI hint**: no
 
 ### Phase 3: Single-Agent Loop & Paper Trading
