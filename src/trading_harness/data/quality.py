@@ -111,8 +111,20 @@ class DataQualityMonitor:
         )
 
     async def _emit_violation(self, symbol: str, check: str, message: str) -> None:
-        """Emit SystemEvent(DATA_QUALITY_VIOLATION) and halt the symbol (D-13)."""
+        """Emit SystemEvent(DATA_QUALITY_VIOLATION) and halt the symbol (D-13).
+
+        Suppresses redundant events if the symbol is already halted to avoid
+        noise from repeated violations masking genuinely new issues.
+        """
+        already_halted = symbol in self._halted_symbols
         self._halted_symbols.add(symbol)
+        if already_halted:
+            logger.debug(
+                "data_quality_violation_suppressed_already_halted",
+                symbol=symbol,
+                check=check,
+            )
+            return
         logger.warning("data_quality_violation", symbol=symbol, check=check, message=message)
         await self._bus.publish(SystemEvent(
             kind=SystemEventKind.DATA_QUALITY_VIOLATION,
