@@ -102,12 +102,18 @@ async def test_full_loop_bar_to_fill_to_decision_row(
     """End-to-end: 5 BarEvents → IndicatorEvent → AgentLoop → BUY → Fill + DecisionRow.
 
     Covers ROADMAP Phase 3 success criteria 2, 4, 5.
+    Uses short indicator periods (SMA=2, RSI=2) so warmup completes quickly.
     """
     from trading_harness.agents.pipeline import TradingPipeline
     from trading_harness.config.settings import Settings
 
+    # monkeypatch.chdir so _validate_db_path treats tmp_path as project root
+    monkeypatch.chdir(tmp_path)
     db_path = str(tmp_path / "test.db")
     monkeypatch.setenv("AGENT__REASONING_DB", db_path)
+    # Use short indicator periods so warmup completes after 3 bars (SMA=2, RSI=2 needs 3 bars)
+    monkeypatch.setenv("INDICATORS__SMA_PERIOD", "2")
+    monkeypatch.setenv("INDICATORS__RSI_PERIOD", "2")
     settings = Settings(_env_file="/nonexistent/.env")
 
     # Mock LLMProvider to return BUY signal without real LLM calls
@@ -165,10 +171,14 @@ async def test_risk_rejection_publishes_system_event_no_fill(
     from trading_harness.agents.pipeline import TradingPipeline
     from trading_harness.config.settings import Settings
 
+    monkeypatch.chdir(tmp_path)
     db_path = str(tmp_path / "test.db")
     monkeypatch.setenv("AGENT__REASONING_DB", db_path)
     # Set max_trade_size low to guarantee rejection
     monkeypatch.setenv("RISK__MAX_TRADE_SIZE", "0.25")
+    # Use short indicator periods so warmup completes quickly
+    monkeypatch.setenv("INDICATORS__SMA_PERIOD", "2")
+    monkeypatch.setenv("INDICATORS__RSI_PERIOD", "2")
     settings = Settings(_env_file="/nonexistent/.env")
 
     # Mock LLM returning a signal with size=0.5 (exceeds max_trade_size=0.25)
@@ -233,6 +243,7 @@ async def test_provider_swap_no_code_change(
     from trading_harness.agents.llm_provider import LLMProvider
     from trading_harness.config.settings import Settings, AgentSettings
 
+    monkeypatch.chdir(tmp_path)
     db_path = str(tmp_path / "test.db")
     monkeypatch.setenv("AGENT__REASONING_DB", db_path)
     # Switch to OpenAI — only config change needed
@@ -270,8 +281,12 @@ async def test_halted_symbol_no_decision(
     from trading_harness.agents.pipeline import TradingPipeline
     from trading_harness.config.settings import Settings
 
+    monkeypatch.chdir(tmp_path)
     db_path = str(tmp_path / "test.db")
     monkeypatch.setenv("AGENT__REASONING_DB", db_path)
+    # Use short indicator periods so warmup completes quickly
+    monkeypatch.setenv("INDICATORS__SMA_PERIOD", "2")
+    monkeypatch.setenv("INDICATORS__RSI_PERIOD", "2")
     settings = Settings(_env_file="/nonexistent/.env")
 
     mock_llm = MagicMock()
@@ -284,8 +299,9 @@ async def test_halted_symbol_no_decision(
         llm_provider_override=mock_llm,
     )
 
-    # Force halt on the symbol BEFORE starting
-    pipeline.data_pipeline.quality_monitor.halted_symbols.add("BTC/USDT")
+    # Force halt on the symbol BEFORE starting by adding to internal mutable set
+    # (halted_symbols property returns an immutable frozenset copy)
+    pipeline.data_pipeline.quality_monitor._halted_symbols.add("BTC/USDT")
 
     await pipeline.start(run_adapters=False)
 
@@ -322,6 +338,7 @@ async def test_trading_pipeline_construction_order(
     from trading_harness.config.settings import Settings
     from trading_harness.core.events import BarEvent, IndicatorEvent, NewsEvent
 
+    monkeypatch.chdir(tmp_path)
     db_path = str(tmp_path / "test.db")
     monkeypatch.setenv("AGENT__REASONING_DB", db_path)
     settings = Settings(_env_file="/nonexistent/.env")

@@ -105,6 +105,9 @@ class PaperBroker:
         self._cash: float = INITIAL_CAPITAL
         self._initial_capital: float = INITIAL_CAPITAL
         self._realized_pnl_today: float = 0.0
+        # Track latest bar price for all symbols even before a position exists.
+        # Required so get_latest_price() returns a valid mid_price for the first fill.
+        self._latest_prices: dict[str, float] = {}
 
         # Pitfall 5: subscribe to BarEvent at construction time, BEFORE bus.start()
         # This ensures the subscriber is registered before bus spawns consumer tasks.
@@ -113,7 +116,9 @@ class PaperBroker:
             self._on_bar(event)
 
     def _on_bar(self, event: BarEvent) -> None:
-        """Update position.latest_price for unrealized P&L marking (D-13)."""
+        """Update position.latest_price for unrealized P&L marking and track all prices (D-13)."""
+        # Always track the most recent close price — needed for first-fill mid_price calculation
+        self._latest_prices[event.symbol] = event.close
         if event.symbol in self._positions:
             self._positions[event.symbol].latest_price = event.close
 
@@ -217,7 +222,12 @@ class PaperBroker:
 
         Used by the graph's execute_fill node to obtain mid_price for slippage calculation.
         Returns None when no BarEvent has arrived for the symbol yet.
+
+        Checks _latest_prices first (tracks all bars) so the first BUY fill works even
+        before a position exists for the symbol.
         """
+        if symbol in self._latest_prices:
+            return self._latest_prices[symbol]
         if symbol in self._positions:
             return self._positions[symbol].latest_price
         return None
