@@ -147,9 +147,9 @@ async def test_write_persists_three_rows() -> None:
 
 @pytest.mark.asyncio
 async def test_write_before_start_raises_assertion() -> None:
-    """write() before start() must raise AssertionError."""
+    """write() before start() must raise RuntimeError (WR-03: assert replaced with explicit guard)."""
     logger = DecisionLogger(":memory:")
-    with pytest.raises(AssertionError, match="start\\(\\)"):
+    with pytest.raises(RuntimeError, match="start\\(\\)"):
         await logger.write(_make_row())
 
 

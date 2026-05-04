@@ -63,8 +63,13 @@ async def test_buy_applies_5bps_slippage_upward(bus, sim_clock):
 
 @pytest.mark.asyncio
 async def test_sell_applies_5bps_slippage_downward(bus, sim_clock):
-    """D-12: SELL fill price = mid * 0.9995 (5 bps downward slippage)."""
+    """D-12: SELL fill price = mid * 0.9995 (5 bps downward slippage).
+
+    WR-02: Must BUY first — SELL without an open position is now rejected.
+    """
     broker = _make_broker(bus, sim_clock)
+    # Establish a position before selling
+    await broker.fill(_make_signal(direction="BUY", size=0.10), mid_price=100.0)
     signal = _make_signal(direction="SELL", size=0.10)
     fill = await broker.fill(signal, mid_price=100.0)
     assert fill is not None
