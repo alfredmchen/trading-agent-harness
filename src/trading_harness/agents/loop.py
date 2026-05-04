@@ -32,6 +32,10 @@ from trading_harness.core.events import IndicatorEvent, NewsEvent
 from trading_harness.execution.paper_broker import PaperBroker
 from trading_harness.risk.engine import RiskEngine
 
+# Phase 4: Langfuse v3 import path (Pitfall 1: NOT langfuse.callback — that's v2)
+from langfuse import get_client
+from langfuse.langchain import CallbackHandler
+
 logger = structlog.get_logger(__name__)
 
 NEWS_BUFFER_MAX = 10
@@ -89,6 +93,26 @@ class AgentLoop:
             agent_id=agent_id,
         )
 
+        # Phase 4: Initialize Langfuse singleton once (D-03). Tracking gates on:
+        #   1. settings.observability.enabled (allow disabling for local dev)
+        #   2. Both keys present (avoid SDK errors on first flush attempt)
+        self._langfuse_active: bool = False
+        if settings.observability.enabled and settings.observability.langfuse_public_key and settings.observability.langfuse_secret_key:
+            from langfuse import Langfuse
+            Langfuse(
+                public_key=settings.observability.langfuse_public_key,
+                secret_key=settings.observability.langfuse_secret_key,
+                host=settings.observability.langfuse_host,
+            )
+            self._langfuse_active = True
+            logger.info("langfuse_initialized", host=settings.observability.langfuse_host)
+        else:
+            logger.warning(
+                "langfuse_tracing_disabled",
+                enabled=settings.observability.enabled,
+                keys_present=bool(settings.observability.langfuse_public_key and settings.observability.langfuse_secret_key),
+            )
+
         # Pitfall 5: subscribe BEFORE bus.start() — at construction time
         @bus.subscribe(IndicatorEvent)
         async def _on_indicator_subscriber(event: IndicatorEvent) -> None:
@@ -103,8 +127,10 @@ class AgentLoop:
         await self._logger_db.start()
 
     async def stop(self) -> None:
-        """Close DecisionLogger SQLite connection."""
+        """Close DecisionLogger SQLite connection and flush Langfuse queue (Pitfall 2)."""
         await self._logger_db.stop()
+        if self._langfuse_active:
+            get_client().shutdown()
 
     async def _on_indicator(self, event: IndicatorEvent) -> None:
         """Handle IndicatorEvent: gate on halted symbols, buffer, then decide."""
@@ -129,8 +155,12 @@ class AgentLoop:
             "symbol": symbol,
             "snapshot": snapshot,
         }
+        # Phase 4: Inject per-cycle Langfuse handler (D-03, Pattern 2)
+        invoke_config: dict = {}
+        if self._langfuse_active:
+            invoke_config = {"callbacks": [CallbackHandler()]}
         try:
-            final_state = await self._graph.ainvoke(initial_state)
+            final_state = await self._graph.ainvoke(initial_state, config=invoke_config)
         except Exception as exc:
             # T-03-18: exception isolation — never crash the bus consumer
             logger.error("agent_cycle_failed", symbol=symbol, exc_info=True)

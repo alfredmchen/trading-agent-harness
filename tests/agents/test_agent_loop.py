@@ -61,13 +61,22 @@ def _make_fill(symbol="BTC/USDT"):
     )
 
 
-def _make_settings(context_bars=3):
-    """Create minimal settings-like object for AgentLoop."""
+def _make_settings(context_bars=3, observability_enabled=False):
+    """Create minimal settings-like object for AgentLoop.
+
+    observability_enabled=False by default to avoid Langfuse init in existing tests.
+    """
     return SimpleNamespace(
         agent=SimpleNamespace(
             context_bars=context_bars,
             reasoning_db=":memory:",
-        )
+        ),
+        observability=SimpleNamespace(
+            enabled=observability_enabled,
+            langfuse_public_key=None,
+            langfuse_secret_key=None,
+            langfuse_host="https://cloud.langfuse.com",
+        ),
     )
 
 
@@ -343,3 +352,82 @@ async def test_news_buffered_before_indicator_appears_in_snapshot(bus, sim_clock
     snapshot = written_rows[0].snapshot
     assert len(snapshot["news"]) == 1
     assert snapshot["news"][0]["headline"] == "BTC rallies"
+
+
+# ---------------------------------------------------------------------------
+# Phase 4: Langfuse CallbackHandler injection tests (OBS-01, OBS-03)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.asyncio
+async def test_decide_injects_langfuse_callback_when_enabled(bus, sim_clock, mock_env, monkeypatch):
+    """When observability is enabled with keys, _decide() passes config={'callbacks': [...]} to graph.ainvoke."""
+    monkeypatch.setenv("OBSERVABILITY__LANGFUSE_PUBLIC_KEY", "pk-test")
+    monkeypatch.setenv("OBSERVABILITY__LANGFUSE_SECRET_KEY", "sk-test")
+    # LANGFUSE_TRACING_ENABLED=false from mock_env makes the SDK a no-op (Pitfall 3)
+
+    loop, _ = await _build_agent_loop(bus, sim_clock)
+    # Replace _graph.ainvoke with AsyncMock that returns a valid final_state
+    fake_state = {"symbol": "BTC/USDT", "snapshot": {}, "snapshot_json": "",
+                  "prompt": "", "llm_response": "", "trade_signal": None,
+                  "risk_outcome": "approved", "fill_event": None}
+    loop._graph.ainvoke = AsyncMock(return_value=fake_state)
+    loop._langfuse_active = True  # force-enable for this test
+
+    await loop._decide("BTC/USDT")
+
+    # Assert config kwarg includes a CallbackHandler instance
+    call_kwargs = loop._graph.ainvoke.call_args.kwargs
+    callbacks = call_kwargs.get("config", {}).get("callbacks", [])
+    assert len(callbacks) == 1
+    from langfuse.langchain import CallbackHandler
+    assert isinstance(callbacks[0], CallbackHandler)
+
+
+@pytest.mark.asyncio
+async def test_decide_skips_callback_when_disabled(bus, sim_clock, mock_env):
+    """When observability is disabled, _decide() passes config={} to graph.ainvoke."""
+    loop, _ = await _build_agent_loop(bus, sim_clock)
+    loop._graph.ainvoke = AsyncMock(return_value={"symbol": "BTC/USDT", "snapshot": {},
+                                                   "snapshot_json": "", "prompt": "",
+                                                   "llm_response": "", "trade_signal": None,
+                                                   "risk_outcome": "approved", "fill_event": None})
+    loop._langfuse_active = False
+
+    await loop._decide("BTC/USDT")
+
+    call_kwargs = loop._graph.ainvoke.call_args.kwargs
+    assert call_kwargs.get("config", {}) == {}
+
+
+@pytest.mark.asyncio
+async def test_decide_skips_callback_when_keys_missing(bus, sim_clock, mock_env, monkeypatch):
+    """When enabled=True but keys missing, _langfuse_active is False after __init__."""
+    monkeypatch.delenv("OBSERVABILITY__LANGFUSE_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("OBSERVABILITY__LANGFUSE_SECRET_KEY", raising=False)
+    loop, _ = await _build_agent_loop(bus, sim_clock)
+    assert loop._langfuse_active is False
+
+
+@pytest.mark.asyncio
+async def test_stop_calls_langfuse_shutdown_when_enabled(bus, sim_clock, mock_env, monkeypatch):
+    """AgentLoop.stop() calls get_client().shutdown() when langfuse is active."""
+    loop, _ = await _build_agent_loop(bus, sim_clock)
+    loop._langfuse_active = True
+
+    fake_client = MagicMock()
+    with patch("trading_harness.agents.loop.get_client", return_value=fake_client):
+        await loop.stop()
+
+    assert fake_client.shutdown.called
+
+
+@pytest.mark.asyncio
+async def test_stop_does_not_call_shutdown_when_disabled(bus, sim_clock, mock_env):
+    """AgentLoop.stop() does NOT touch langfuse when inactive."""
+    loop, _ = await _build_agent_loop(bus, sim_clock)
+    loop._langfuse_active = False
+
+    with patch("trading_harness.agents.loop.get_client") as mock_get_client:
+        await loop.stop()
+
+    assert not mock_get_client.called
