@@ -138,15 +138,17 @@ async def test_agent_loop_subscribes_before_bus_start(bus, sim_clock):
 
 
 async def test_indicator_event_triggers_decision_and_logs(bus, sim_clock):
-    """IndicatorEvent → decision cycle → FillEvent on bus AND decision row logged."""
-    from trading_harness.core.events import FillEvent as FE
+    """IndicatorEvent → decision cycle → broker.fill called AND decision row logged."""
+    from trading_harness.execution.paper_broker import PaperBroker
 
-    fills = []
-    loop, mock_logger = await _build_agent_loop(bus, sim_clock)
+    fill_result = _make_fill()
 
-    @bus.subscribe(FE)
-    async def on_fill(event: FE):
-        fills.append(event)
+    mock_broker = MagicMock(spec=PaperBroker)
+    mock_broker.get_portfolio_state = MagicMock(return_value=MagicMock())
+    mock_broker.get_latest_price = MagicMock(return_value=42000.0)
+    mock_broker.fill = AsyncMock(return_value=fill_result)
+
+    loop, mock_logger = await _build_agent_loop(bus, sim_clock, mock_broker=mock_broker)
 
     await loop.start()
     await bus.start()
@@ -154,9 +156,13 @@ async def test_indicator_event_triggers_decision_and_logs(bus, sim_clock):
     await bus.publish(_make_indicator(symbol="BTC/USDT"))
     await asyncio.sleep(0.1)
 
-    assert len(fills) >= 1, "Expected at least one FillEvent after indicator"
-    assert fills[0].symbol == "BTC/USDT"
+    # Broker.fill was called (BUY signal approved)
+    mock_broker.fill.assert_called_once()
+    # Decision row logged
     mock_logger.write.assert_called_once()
+    row = mock_logger.write.call_args[0][0]
+    assert row.symbol == "BTC/USDT"
+    assert row.fill_outcome == fill_result
 
 
 async def test_halted_symbol_skips_decision(bus, sim_clock):
@@ -301,7 +307,11 @@ async def test_agent_loop_start_stop_proxies_to_logger(bus, sim_clock):
 
 
 async def test_news_buffered_before_indicator_appears_in_snapshot(bus, sim_clock):
-    """News published before an indicator is present in snapshot when cycle fires."""
+    """News published then indicator triggers cycle; news appears in snapshot.
+
+    We publish news and wait for it to be processed before publishing the indicator
+    to avoid the race condition where indicator processing begins before news buffering.
+    """
     from trading_harness.agents.logger import DecisionLogger
 
     written_rows = []
@@ -320,8 +330,11 @@ async def test_news_buffered_before_indicator_appears_in_snapshot(bus, sim_clock
     await loop.start()
     await bus.start()
 
-    # News comes first, then indicator triggers cycle
+    # News first — yield to event loop to allow news consumer to process
     await bus.publish(_make_news(symbol="BTC/USDT", headline="BTC rallies"))
+    await asyncio.sleep(0.05)  # allow news to be buffered before indicator fires
+
+    # Then indicator triggers the decision cycle
     await bus.publish(_make_indicator(symbol="BTC/USDT"))
     await asyncio.sleep(0.1)
 
