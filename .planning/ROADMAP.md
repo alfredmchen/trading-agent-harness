@@ -86,7 +86,11 @@ Plans:
   1. After a multi-cycle run, the user can query the reasoning store by agent and time range and retrieve every decision record — inputs, reasoning, decision, and outcome are all present
   2. The user can select any past decision cycle and replay it — seeing the exact market data snapshot, indicator values, and reasoning that produced the decision at that point in time
   3. The user can query total token usage and estimated LLM cost per agent and in aggregate across all decision cycles — the number is correct and updates after each run
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [ ] 04-01-PLAN.md — Wave 0: install langfuse==4.5.1 and rich>=13.0.0, document Langfuse env vars in .env.example, scaffold tests/observability/ and tests/cli/ failing stubs (OBS-01..03 prerequisite)
+- [ ] 04-02-PLAN.md — Wave 1: ObservabilitySettings + Langfuse CallbackHandler injection in AgentLoop, get_client().shutdown() on stop (OBS-01, OBS-03)
+- [ ] 04-03-PLAN.md — Wave 1: QueryEngine + python -m trading_harness.cli decisions list/show with rich rendering, 7 D-09 panels (OBS-01, OBS-02)
 **UI hint**: no
 
 ### Phase 5: Live Broker Adapters
@@ -122,6 +126,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 1. Core Infrastructure & Safety | 5/5 | Complete | 2026-05-02 |
 | 2. Data Pipeline | 6/6 | Complete | 2026-05-02 |
 | 3. Single-Agent Loop & Paper Trading | 6/6 | Complete | 2026-05-03 |
-| 4. Observability | 0/TBD | Not started | - |
+| 4. Observability | 0/3 | Planned | - |
 | 5. Live Broker Adapters | 0/TBD | Not started | - |
 | 6. Multi-Agent Coordination | 0/TBD | Not started | - |
