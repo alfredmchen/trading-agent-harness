@@ -135,11 +135,10 @@ class DecisionLogger:
         """INSERT one decision row and commit.
 
         Raises:
-            AssertionError: if start() has not been called first.
+            RuntimeError: if start() has not been called first.
         """
-        assert self._conn is not None, (
-            "DecisionLogger.start() must be called before write()"
-        )
+        if self._conn is None:
+            raise RuntimeError("DecisionLogger.start() must be called before write()")
         fill_json = row.fill_outcome.model_dump_json() if row.fill_outcome else None
         await self._conn.execute(
             """INSERT INTO decisions
