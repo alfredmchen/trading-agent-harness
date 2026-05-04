@@ -118,6 +118,38 @@ class AgentSettings(BaseSettings):
     )
 
 
+class ObservabilitySettings(BaseSettings):
+    """Langfuse Cloud configuration (D-02, Phase 4: OBS-01, OBS-03).
+
+    Override via .env using double-underscore delimiter:
+        OBSERVABILITY__LANGFUSE_PUBLIC_KEY=pk-lf-...
+        OBSERVABILITY__LANGFUSE_SECRET_KEY=sk-lf-...
+        OBSERVABILITY__LANGFUSE_HOST=https://cloud.langfuse.com
+        OBSERVABILITY__ENABLED=true
+
+    Security (INFRA-04, T-4-01): Keys are Optional[str] with default=None — never hardcoded.
+    Disable in tests via LANGFUSE_TRACING_ENABLED=false (set in tests/conftest.py mock_env).
+    """
+    model_config = SettingsConfigDict(extra="ignore")
+
+    langfuse_public_key: Optional[str] = Field(
+        default=None,
+        description="Langfuse public key (INFRA-04: env only)",
+    )
+    langfuse_secret_key: Optional[str] = Field(
+        default=None,
+        description="Langfuse secret key (INFRA-04: env only)",
+    )
+    langfuse_host: str = Field(
+        default="https://cloud.langfuse.com",
+        description="Langfuse endpoint. Change when self-hosting.",
+    )
+    enabled: bool = Field(
+        default=True,
+        description="Set False to disable tracing (e.g., for local-only dev)",
+    )
+
+
 class Settings(BaseSettings):
     """Root settings. Constructed once at startup by load_settings().
 
@@ -165,6 +197,9 @@ class Settings(BaseSettings):
 
     # --- Nested agent settings (Phase 3: AGENT-01, D-01, D-06, D-07) ---
     agent: AgentSettings = Field(default_factory=AgentSettings)
+
+    # --- Nested observability settings (Phase 4: OBS-01, OBS-03) ---
+    observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
 
     # --- Misc ---
     log_level: str = Field(default="INFO", description="Logging level (DEBUG, INFO, WARNING, ERROR)")
