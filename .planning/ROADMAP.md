@@ -14,7 +14,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 
 - [ ] **Phase 1: Core Infrastructure & Safety** - Event bus, clock abstraction, kill switch, secrets management — the foundation everything else depends on
 - [x] **Phase 2: Data Pipeline** - OHLCV + news ingestion, technical indicators, data quality validation — agents cannot reason without trustworthy data
-- [ ] **Phase 3: Single-Agent Loop & Paper Trading** - LLM provider abstraction, agent decision loop, risk engine, paper broker — the core v1 deliverable
+- [x] **Phase 3: Single-Agent Loop & Paper Trading** - LLM provider abstraction, agent decision loop, risk engine, paper broker — the core v1 deliverable
 - [ ] **Phase 4: Observability** - Reasoning trace store, decision replay, LLM cost tracking — required before live capital is risked
 - [ ] **Phase 5: Live Broker Adapters** - Connect Alpaca and ccxt to real markets, order idempotency, position reconciliation
 - [ ] **Phase 6: Multi-Agent Coordination** - Concurrent agents, inter-agent signal sharing via event bus
@@ -68,7 +68,14 @@ Plans:
   3. An order that violates a position limit, per-trade size cap, or daily loss limit is rejected by the risk engine before reaching the broker — confirmed by a test run with a rule-violating signal
   4. The paper broker executes an approved order with configurable slippage and the resulting position is tracked — fill confirmation and updated position are visible in logs
   5. Every agent decision cycle produces a structured JSON log entry with inputs, reasoning steps, signal emitted, and timestamp — entries are present and well-formed after a run
-**Plans**: TBD
+**Plans**: 6 plans
+Plans:
+- [x] 03-01-PLAN.md — Events + Settings + deps: TradeSignal, FillEvent, RISK_VIOLATION, AgentSettings, RiskSettings extensions, LangGraph/LangChain install, Wave 0 stubs
+- [x] 03-02-PLAN.md — LLMProvider: init_chat_model + with_structured_output(TradeSignal) abstraction (AGENT-01)
+- [x] 03-03-PLAN.md — RiskEngine + PaperBroker: hard-rule enforcement + simulated fills with 5 bps slippage (RISK-01, RISK-02)
+- [x] 03-04-PLAN.md — DecisionLogger: async SQLite writer, one row per decision cycle (AGENT-04)
+- [x] 03-05-PLAN.md — AgentLoop + LangGraph: 4-node graph + EventBus subscriber wiring all components (AGENT-02)
+- [x] 03-06-PLAN.md — TradingPipeline composition + end-to-end integration tests + REQUIREMENTS.md traceability
 **UI hint**: no
 
 ### Phase 4: Observability
@@ -114,7 +121,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 |-------|----------------|--------|-----------|
 | 1. Core Infrastructure & Safety | 5/5 | Complete | 2026-05-02 |
 | 2. Data Pipeline | 6/6 | Complete | 2026-05-02 |
-| 3. Single-Agent Loop & Paper Trading | 0/TBD | Not started | - |
+| 3. Single-Agent Loop & Paper Trading | 6/6 | Complete | 2026-05-03 |
 | 4. Observability | 0/TBD | Not started | - |
 | 5. Live Broker Adapters | 0/TBD | Not started | - |
 | 6. Multi-Agent Coordination | 0/TBD | Not started | - |
