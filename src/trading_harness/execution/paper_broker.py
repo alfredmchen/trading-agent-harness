@@ -212,6 +212,16 @@ class PaperBroker:
         )
         return self._cash + unrealized
 
+    def get_latest_price(self, symbol: str) -> float | None:
+        """Return the latest known price for this symbol, or None if no bar received.
+
+        Used by the graph's execute_fill node to obtain mid_price for slippage calculation.
+        Returns None when no BarEvent has arrived for the symbol yet.
+        """
+        if symbol in self._positions:
+            return self._positions[symbol].latest_price
+        return None
+
     def get_portfolio_state(self) -> PortfolioStateImpl:
         """Return a snapshot of portfolio state for RiskEngine consumption.
 
