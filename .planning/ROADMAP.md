@@ -88,9 +88,9 @@ Plans:
   3. The user can query total token usage and estimated LLM cost per agent and in aggregate across all decision cycles — the number is correct and updates after each run
 **Plans**: 3 plans
 Plans:
-- [ ] 04-01-PLAN.md — Wave 0: install langfuse==4.5.1 and rich>=13.0.0, document Langfuse env vars in .env.example, scaffold tests/observability/ and tests/cli/ failing stubs (OBS-01..03 prerequisite)
-- [ ] 04-02-PLAN.md — Wave 1: ObservabilitySettings + Langfuse CallbackHandler injection in AgentLoop, get_client().shutdown() on stop (OBS-01, OBS-03)
-- [ ] 04-03-PLAN.md — Wave 1: QueryEngine + python -m trading_harness.cli decisions list/show with rich rendering, 7 D-09 panels (OBS-01, OBS-02)
+- [x] 04-01-PLAN.md — Wave 0: install langfuse==4.5.1 and rich>=13.0.0, document Langfuse env vars in .env.example, scaffold tests/observability/ and tests/cli/ failing stubs (OBS-01..03 prerequisite)
+- [x] 04-02-PLAN.md — Wave 1: ObservabilitySettings + Langfuse CallbackHandler injection in AgentLoop, get_client().shutdown() on stop (OBS-01, OBS-03)
+- [x] 04-03-PLAN.md — Wave 1: QueryEngine + python -m trading_harness.cli decisions list/show with rich rendering, 7 D-09 panels (OBS-01, OBS-02)
 **UI hint**: no
 
 ### Phase 5: Live Broker Adapters
