@@ -24,7 +24,7 @@ A flexible agent framework where LLM agents can be composed, evaluated, and depl
 - [ ] Backtesting: run agents against historical data and measure performance
 - [ ] Crypto exchange integration: connect to at least one crypto exchange (e.g. Binance/Coinbase)
 - [ ] Equities broker integration: connect to at least one equities broker (e.g. Alpaca)
-- [ ] Observability: view what agents are thinking and why they made decisions
+- [x] Observability: view what agents are thinking and why they made decisions — *Validated in Phase 4: Langfuse tracing, CLI decisions list/show, passive replay with 7 panels*
 - [ ] Live trading: agents can execute real orders end-to-end
 
 ### Out of Scope
@@ -77,9 +77,9 @@ This document evolves at phase transitions and milestone boundaries.
 ---
 ## Current State
 
-Phase 3 complete (2026-05-03) — single-agent loop running on paper with full risk enforcement. 212 tests passing. Core v1 deliverable shipped: LLMProvider + RiskEngine + PaperBroker + DecisionLogger + AgentLoop all wired into TradingPipeline.
+Phase 4 complete (2026-05-04) — observability layer added. Langfuse v3 tracing wired into AgentLoop via LangChain callbacks; CLI decisions list/show with rich rendering; QueryEngine over existing decisions SQLite table. 238 tests passing.
 
-Next: Phase 4 (Observability) — reasoning trace store, decision replay, LLM cost tracking.
+Next: Phase 5 (Live Broker Adapters) — connect Alpaca and ccxt for real-money execution.
 
 ---
-*Last updated: 2026-05-03
+*Last updated: 2026-05-04
