@@ -163,12 +163,14 @@ class PaperBroker:
             self._update_position_buy(signal.symbol, quantity, fill_price)
             self._cash -= notional
         else:  # SELL
+            # Capture avg_entry_price BEFORE _update_position_sell may delete the position
+            # on a full close (CR-02: realized P&L was silently dropped for full closes)
+            if signal.symbol in self._positions:
+                avg_entry = self._positions[signal.symbol].avg_entry_price
+                realized = (fill_price - avg_entry) * quantity
+                self._realized_pnl_today += realized
             self._update_position_sell(signal.symbol, quantity, fill_price)
             self._cash += notional
-            # Track realized P&L for daily loss tracking
-            if signal.symbol in self._positions:
-                realized = (fill_price - self._positions[signal.symbol].avg_entry_price) * quantity
-                self._realized_pnl_today += realized
 
         # D-14: publish FillEvent to bus
         await self._bus.publish(fill)
