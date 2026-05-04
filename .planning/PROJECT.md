@@ -12,17 +12,16 @@ A flexible agent framework where LLM agents can be composed, evaluated, and depl
 
 ### Validated
 
-(None yet — ship to validate)
+- [x] LLM provider abstraction: agents use a provider-agnostic interface — swap Claude, GPT-4o, Gemini, or any OpenAI-compatible model per agent without rewriting agent logic — *Validated in Phase 3: LLMProvider wraps init_chat_model; provider swap via env var only*
+- [x] Risk guardrails: position limits, stop losses, max drawdown enforced by harness (not agent) — *Validated in Phase 3: RiskEngine enforces 3 hard rules in deterministic Python; rejects violations before broker*
+- [x] Paper trading: agents trade in simulation against live market data — *Validated in Phase 3: PaperBroker with 5 bps slippage, position tracking, FillEvent publishing*
+- [x] Data ingestion: OHLCV price data + news/sentiment feeds as agent inputs — *Validated in Phase 2: BinanceAdapter, AlpacaAdapter, IndicatorEngine, DataQualityMonitor*
 
 ### Active
 
 - [ ] Agent interface: pluggable agent contract (inputs, outputs, reasoning traces)
-- [ ] LLM provider abstraction: agents use a provider-agnostic interface — swap Claude, GPT-4o, Gemini, or any OpenAI-compatible model per agent without rewriting agent logic
 - [ ] Multi-agent coordination: agents can share signals and reasoning with other agents
-- [ ] Data ingestion: OHLCV price data + news/sentiment feeds as agent inputs
-- [ ] Risk guardrails: position limits, stop losses, max drawdown enforced by harness (not agent)
 - [ ] Backtesting: run agents against historical data and measure performance
-- [ ] Paper trading: agents trade in simulation against live market data
 - [ ] Crypto exchange integration: connect to at least one crypto exchange (e.g. Binance/Coinbase)
 - [ ] Equities broker integration: connect to at least one equities broker (e.g. Alpaca)
 - [ ] Observability: view what agents are thinking and why they made decisions
@@ -76,4 +75,11 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-05-02
+## Current State
+
+Phase 3 complete (2026-05-03) — single-agent loop running on paper with full risk enforcement. 212 tests passing. Core v1 deliverable shipped: LLMProvider + RiskEngine + PaperBroker + DecisionLogger + AgentLoop all wired into TradingPipeline.
+
+Next: Phase 4 (Observability) — reasoning trace store, decision replay, LLM cost tracking.
+
+---
+*Last updated: 2026-05-03
