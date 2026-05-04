@@ -137,6 +137,11 @@ class PaperBroker:
         if signal.direction == "HOLD":
             return None
 
+        # WR-02: reject SELL signals for symbols with no open position to prevent phantom cash
+        if signal.direction == "SELL" and signal.symbol not in self._positions:
+            logger.warning("sell_without_position_rejected", symbol=signal.symbol)
+            return None
+
         # D-12: apply fixed 5 bps slippage based on direction
         slippage_factor = SLIPPAGE_BPS / 10_000
         if signal.direction == "BUY":
