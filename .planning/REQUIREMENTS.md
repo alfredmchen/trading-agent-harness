@@ -21,15 +21,15 @@
 
 ### Agent Framework
 
-- [ ] **AGENT-01**: Agent interface abstracts over LLM providers — any agent can use Claude, GPT-4o, Gemini, or any OpenAI-compatible model by changing a config value, not code
-- [ ] **AGENT-02**: Harness runs a single-agent decision loop: agent receives market data + indicators + news context, produces a structured trade signal (symbol, direction, size, rationale)
+- [x] **AGENT-01**: Agent interface abstracts over LLM providers — any agent can use Claude, GPT-4o, Gemini, or any OpenAI-compatible model by changing a config value, not code
+- [x] **AGENT-02**: Harness runs a single-agent decision loop: agent receives market data + indicators + news context, produces a structured trade signal (symbol, direction, size, rationale)
 - [ ] **AGENT-03**: Harness supports multi-agent coordination: multiple agents can run concurrently, share signals, and pass reasoning to each other via the event bus
-- [ ] **AGENT-04**: Every agent decision is logged to a persistent reasoning store: inputs received, reasoning steps, signal emitted, timestamp
+- [x] **AGENT-04**: Every agent decision is logged to a persistent reasoning store: inputs received, reasoning steps, signal emitted, timestamp
 
 ### Risk & Execution
 
-- [ ] **RISK-01**: Harness has a risk engine that enforces hard position limits, per-trade size caps, and daily loss halts in deterministic Python code — risk rules are never delegated to LLM judgment
-- [ ] **RISK-02**: Harness runs in paper trading mode: agents execute against a simulated broker with configurable slippage and fill modeling using live market data
+- [x] **RISK-01**: Harness has a risk engine that enforces hard position limits, per-trade size caps, and daily loss halts in deterministic Python code — risk rules are never delegated to LLM judgment
+- [x] **RISK-02**: Harness runs in paper trading mode: agents execute against a simulated broker with configurable slippage and fill modeling using live market data
 - [ ] **RISK-03**: Harness connects to live brokers (Alpaca for equities, ccxt-compatible exchange for crypto) and routes approved orders to real markets — live trading requires kill switch and risk engine active
 
 ### Observability
@@ -79,11 +79,11 @@
 | DATA-02 | Phase 2 | Implemented |
 | DATA-03 | Phase 2 | Implemented |
 | DATA-04 | Phase 2 | Implemented |
-| AGENT-01 | Phase 3 | Pending |
-| AGENT-02 | Phase 3 | Pending |
-| AGENT-04 | Phase 3 | Pending |
-| RISK-01 | Phase 3 | Pending |
-| RISK-02 | Phase 3 | Pending |
+| AGENT-01 | Phase 3 | Implemented |
+| AGENT-02 | Phase 3 | Implemented |
+| AGENT-04 | Phase 3 | Implemented |
+| RISK-01 | Phase 3 | Implemented |
+| RISK-02 | Phase 3 | Implemented |
 | OBS-01 | Phase 4 | Pending |
 | OBS-02 | Phase 4 | Pending |
 | OBS-03 | Phase 4 | Pending |
@@ -97,4 +97,4 @@
 
 ---
 *Requirements defined: 2026-05-02*
-*Last updated: 2026-05-02 after Phase 2 implementation*
+*Last updated: 2026-05-03 after Phase 3 implementation (AGENT-01, AGENT-02, AGENT-04, RISK-01, RISK-02 Implemented)*
