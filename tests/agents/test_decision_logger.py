@@ -74,8 +74,12 @@ def _make_row(
 # ---------------------------------------------------------------------------
 
 @pytest.mark.asyncio
-async def test_start_creates_table_and_enables_wal(tmp_path: Path) -> None:
-    """start() must create the decisions table and set PRAGMA journal_mode=WAL."""
+async def test_start_creates_table_and_enables_wal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """start() must create the decisions table and set PRAGMA journal_mode=WAL.
+
+    Uses monkeypatch to move cwd to tmp_path so the db path is within project root.
+    """
+    monkeypatch.chdir(tmp_path)
     db_path = tmp_path / "test.db"
     logger = DecisionLogger(str(db_path))
     await logger.start()
