@@ -13,7 +13,7 @@ Build a Python harness for LLM-powered trading agents from the ground up, in str
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [ ] **Phase 1: Core Infrastructure & Safety** - Event bus, clock abstraction, kill switch, secrets management — the foundation everything else depends on
-- [ ] **Phase 2: Data Pipeline** - OHLCV + news ingestion, technical indicators, data quality validation — agents cannot reason without trustworthy data
+- [x] **Phase 2: Data Pipeline** - OHLCV + news ingestion, technical indicators, data quality validation — agents cannot reason without trustworthy data
 - [ ] **Phase 3: Single-Agent Loop & Paper Trading** - LLM provider abstraction, agent decision loop, risk engine, paper broker — the core v1 deliverable
 - [ ] **Phase 4: Observability** - Reasoning trace store, decision replay, LLM cost tracking — required before live capital is risked
 - [ ] **Phase 5: Live Broker Adapters** - Connect Alpaca and ccxt to real markets, order idempotency, position reconciliation
