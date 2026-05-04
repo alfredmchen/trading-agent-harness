@@ -85,7 +85,7 @@ def _validate_db_path(db_path: str) -> Path:
     """
     path = Path(db_path).resolve()
     project_root = Path.cwd().resolve()
-    if not str(path).startswith(str(project_root)):
+    if not path.is_relative_to(project_root):
         raise ValueError(
             f"reasoning_db path {db_path!r} resolves outside project root {project_root}"
         )
