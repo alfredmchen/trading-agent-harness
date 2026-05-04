@@ -53,3 +53,5 @@ def mock_env(monkeypatch):
     monkeypatch.setenv("AGENT__LLM_PROVIDER", "anthropic")
     monkeypatch.setenv("AGENT__LLM_MODEL", "claude-sonnet-4-6")
     monkeypatch.setenv("AGENT__CONTEXT_BARS", "3")
+    # Phase 4: Disable Langfuse network calls in tests (Pitfall 3)
+    monkeypatch.setenv("LANGFUSE_TRACING_ENABLED", "false")
