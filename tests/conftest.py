@@ -46,3 +46,10 @@ def mock_env(monkeypatch):
     monkeypatch.setenv("BINANCE_API_SECRET", "test-api-secret")
     monkeypatch.setenv("ALPACA_API_KEY", "test-alpaca-key")
     monkeypatch.setenv("ALPACA_API_SECRET", "test-alpaca-secret")
+    # Phase 3: LLM API keys (loaded by langchain-anthropic/langchain-openai from env)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
+    # Phase 3: Agent configuration
+    monkeypatch.setenv("AGENT__LLM_PROVIDER", "anthropic")
+    monkeypatch.setenv("AGENT__LLM_MODEL", "claude-sonnet-4-6")
+    monkeypatch.setenv("AGENT__CONTEXT_BARS", "3")
