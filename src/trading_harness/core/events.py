@@ -9,7 +9,7 @@ Pydantic provides this for free via .model_dump() and .model_dump_json().
 """
 from datetime import datetime, timezone
 from enum import Enum, auto
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -133,6 +133,36 @@ class SignalEvent(Event):
 
 
 # ---------------------------------------------------------------------------
+# Phase 3: Agent Trade Signal and Fill Confirmation (D-04, D-14)
+# ---------------------------------------------------------------------------
+
+class TradeSignal(Event):
+    """Structured trade signal produced by an LLM agent (D-04).
+
+    direction: BUY | SELL | HOLD
+    size: fraction of available capital (0.0–1.0)
+    confidence: optional signal weight (0.0–1.0), default 0.5
+    timestamp: set by harness via injected Clock, not by agent
+    """
+    event_type: EventType = EventType.SIGNAL
+    symbol: str = Field(..., min_length=1)
+    direction: Literal["BUY", "SELL", "HOLD"]
+    size: float = Field(..., ge=0.0, le=1.0, description="Fraction of available capital")
+    rationale: str = Field(..., min_length=1)
+    confidence: float = Field(default=0.5, ge=0.0, le=1.0)
+    agent_id: str = Field(..., min_length=1)
+
+
+class FillEvent(Event):
+    """Fill confirmation from the paper broker (D-14)."""
+    event_type: EventType = EventType.ORDER
+    symbol: str = Field(..., min_length=1)
+    direction: Literal["BUY", "SELL"]
+    quantity: float = Field(..., gt=0)
+    fill_price: float = Field(..., gt=0)
+
+
+# ---------------------------------------------------------------------------
 # Order Events (INFRA-01: order event type)
 # ---------------------------------------------------------------------------
 
@@ -161,6 +191,7 @@ class SystemEventKind(str, Enum):
     KILL_SWITCH_TRIGGERED = "kill_switch_triggered"
     CIRCUIT_BREAKER_TRIGGERED = "circuit_breaker_triggered"
     DATA_QUALITY_VIOLATION = "data_quality_violation"
+    RISK_VIOLATION = "risk_violation"
 
 
 class SystemEvent(Event):
