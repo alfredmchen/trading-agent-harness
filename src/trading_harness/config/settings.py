@@ -40,6 +40,24 @@ class RiskSettings(BaseSettings):
         gt=0.0,
         description="USD; cumulative realized loss for today before halt",
     )
+    max_position_pct: float = Field(
+        default=0.20,
+        gt=0.0,
+        le=1.0,
+        description="Position cap per symbol (D-09)",
+    )
+    max_trade_size: float = Field(
+        default=0.25,
+        gt=0.0,
+        le=1.0,
+        description="Per-trade size cap (D-09)",
+    )
+    daily_loss_pct: float = Field(
+        default=0.10,
+        gt=0.0,
+        le=1.0,
+        description="Daily loss halt threshold (D-09)",
+    )
 
 
 class IndicatorSettings(BaseSettings):
@@ -62,6 +80,41 @@ class IndicatorSettings(BaseSettings):
         default=14,
         gt=0,
         description="RSI lookback in bars (D-05)",
+    )
+
+
+class AgentSettings(BaseSettings):
+    """LLM agent configuration (D-01, D-06, D-07, D-15).
+
+    Override via .env using double-underscore delimiter:
+        AGENT__LLM_PROVIDER=openai
+        AGENT__LLM_MODEL=gpt-4o
+        AGENT__CONTEXT_BARS=5
+        AGENT__REASONING_DB=data/reasoning.db
+
+    Security (INFRA-04): NO api_key fields here — ANTHROPIC_API_KEY and OPENAI_API_KEY
+    are read directly from environment by langchain-anthropic / langchain-openai.
+    """
+    model_config = SettingsConfigDict(
+        extra="ignore",
+    )
+
+    llm_provider: str = Field(
+        default="anthropic",
+        description="anthropic | openai (D-06)",
+    )
+    llm_model: str = Field(
+        default="claude-sonnet-4-6",
+        description="Provider-specific model id (D-07)",
+    )
+    context_bars: int = Field(
+        default=3,
+        gt=0,
+        description="Indicator bars per snapshot (D-01)",
+    )
+    reasoning_db: str = Field(
+        default="data/reasoning.db",
+        description="SQLite path for decision logging (D-15)",
     )
 
 
@@ -109,6 +162,9 @@ class Settings(BaseSettings):
 
     # --- Nested indicator settings (Phase 2: DATA-03) ---
     indicators: IndicatorSettings = Field(default_factory=IndicatorSettings)
+
+    # --- Nested agent settings (Phase 3: AGENT-01, D-01, D-06, D-07) ---
+    agent: AgentSettings = Field(default_factory=AgentSettings)
 
     # --- Misc ---
     log_level: str = Field(default="INFO", description="Logging level (DEBUG, INFO, WARNING, ERROR)")
