@@ -43,8 +43,8 @@ def build_snapshot(
     """
     indicators = [
         {
-            "ts": ev.bar_start_time.isoformat(),
             **{k: v for k, v in ev.values.items()},
+            "ts": ev.bar_start_time.isoformat(),  # always wins: placed after spread (WR-04)
         }
         for ev in indicator_buffer
     ]
