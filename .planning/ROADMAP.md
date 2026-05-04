@@ -15,7 +15,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [ ] **Phase 1: Core Infrastructure & Safety** - Event bus, clock abstraction, kill switch, secrets management — the foundation everything else depends on
 - [x] **Phase 2: Data Pipeline** - OHLCV + news ingestion, technical indicators, data quality validation — agents cannot reason without trustworthy data
 - [x] **Phase 3: Single-Agent Loop & Paper Trading** - LLM provider abstraction, agent decision loop, risk engine, paper broker — the core v1 deliverable
-- [ ] **Phase 4: Observability** - Reasoning trace store, decision replay, LLM cost tracking — required before live capital is risked
+- [x] **Phase 4: Observability** - Reasoning trace store, decision replay, LLM cost tracking — required before live capital is risked (completed 2026-05-04)
 - [ ] **Phase 5: Live Broker Adapters** - Connect Alpaca and ccxt to real markets, order idempotency, position reconciliation
 - [ ] **Phase 6: Multi-Agent Coordination** - Concurrent agents, inter-agent signal sharing via event bus
 
@@ -126,6 +126,6 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6
 | 1. Core Infrastructure & Safety | 5/5 | Complete | 2026-05-02 |
 | 2. Data Pipeline | 6/6 | Complete | 2026-05-02 |
 | 3. Single-Agent Loop & Paper Trading | 6/6 | Complete | 2026-05-03 |
-| 4. Observability | 0/3 | Planned | - |
+| 4. Observability | 3/3 | Complete    | 2026-05-04 |
 | 5. Live Broker Adapters | 0/TBD | Not started | - |
 | 6. Multi-Agent Coordination | 0/TBD | Not started | - |

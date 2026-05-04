@@ -34,9 +34,9 @@
 
 ### Observability
 
-- [ ] **OBS-01**: Reasoning traces are stored persistently and reviewable: per-agent logs of inputs, reasoning, decisions, and outcomes with timestamps
-- [ ] **OBS-02**: Decision replay: user can step back through any historical agent decision cycle and review the exact data and reasoning at that point in time
-- [ ] **OBS-03**: LLM cost tracking: token usage and estimated cost is recorded per agent per decision cycle and queryable in aggregate
+- [x] **OBS-01**: Reasoning traces are stored persistently and reviewable: per-agent logs of inputs, reasoning, decisions, and outcomes with timestamps
+- [x] **OBS-02**: Decision replay: user can step back through any historical agent decision cycle and review the exact data and reasoning at that point in time
+- [x] **OBS-03**: LLM cost tracking: token usage and estimated cost is recorded per agent per decision cycle and queryable in aggregate
 
 ## v2 Requirements
 
@@ -84,9 +84,9 @@
 | AGENT-04 | Phase 3 | Implemented |
 | RISK-01 | Phase 3 | Implemented |
 | RISK-02 | Phase 3 | Implemented |
-| OBS-01 | Phase 4 | Pending |
-| OBS-02 | Phase 4 | Pending |
-| OBS-03 | Phase 4 | Pending |
+| OBS-01 | Phase 4 | Complete |
+| OBS-02 | Phase 4 | Complete |
+| OBS-03 | Phase 4 | Complete |
 | RISK-03 | Phase 5 | Pending |
 | AGENT-03 | Phase 6 | Pending |
 
