@@ -88,7 +88,8 @@ def build_agent_graph(
             return {"error": f"llm_output_error: {exc}", "llm_response": "", "trade_signal": None}
 
         # T-03-19, Pitfall 5: TradeSignal is frozen — use model_copy to stamp harness timestamp
-        stamped = signal.model_copy(update={"timestamp": clock.now()})
+        # WR-01: also override agent_id so the LLM cannot misattribute decisions
+        stamped = signal.model_copy(update={"timestamp": clock.now(), "agent_id": agent_id})
         return {
             "trade_signal": stamped,
             "llm_response": stamped.model_dump_json(),
