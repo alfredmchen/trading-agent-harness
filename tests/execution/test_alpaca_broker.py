@@ -193,6 +193,33 @@ async def test_alpaca_get_order_422_propagates(
 # HOLD signal short-circuit
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Position guard for SELL (WR-02)
+# ---------------------------------------------------------------------------
+
+async def test_alpaca_sell_without_position_rejected(
+    bus, sim_clock, settings_with_alpaca, orders_table
+):
+    """WR-02: SELL with no open position returns None without querying the exchange."""
+    from trading_harness.execution.alpaca_broker import AlpacaLiveBroker
+
+    mock_client = MagicMock()
+    mock_client.get_order_by_client_id.side_effect = AssertionError("SELL guard must fire first")
+    mock_client.submit_order.side_effect = AssertionError("submit_order must not be called")
+
+    with patch("trading_harness.execution.alpaca_broker.TradingClient", return_value=mock_client):
+        with patch("trading_harness.execution.alpaca_broker.asyncio.to_thread", side_effect=_fake_to_thread):
+            broker = AlpacaLiveBroker(
+                bus=bus, clock=sim_clock,
+                settings=settings_with_alpaca, orders_table=orders_table,
+            )
+            # No position has been opened — SELL must be rejected
+            fill = await broker.fill(_make_signal(direction="SELL"), mid_price=150.0)
+
+    assert fill is None
+    assert mock_client.submit_order.call_count == 0
+
+
 async def test_alpaca_hold_returns_none_no_calls(
     bus, sim_clock, settings_with_alpaca, orders_table
 ):

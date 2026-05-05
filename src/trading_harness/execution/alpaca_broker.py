@@ -119,6 +119,12 @@ class AlpacaLiveBroker(BrokerABC):
         if signal.direction == "HOLD":
             return None
 
+        # WR-02: reject SELL signals for symbols with no open position to prevent accidental
+        # short-selling on live margin-enabled accounts (mirrors PaperBroker.fill() guard).
+        if signal.direction == "SELL" and signal.symbol not in self._positions:
+            logger.warning("alpaca_sell_without_position_rejected", symbol=signal.symbol)
+            return None
+
         # CR-03: include direction and microsecond precision to prevent cross-side key collision
         # when BUY and SELL for the same symbol occur within the same clock second.
         # Also keeps the key within Alpaca's 48-character client_order_id limit.
