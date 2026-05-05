@@ -85,6 +85,15 @@ class TradingPipeline:
             # AgentLoop wiring: still uses the keyword `paper_broker=` for backward compat.
             # We pass AlpacaLiveBroker — graph nodes call .fill/.get_portfolio_state/.get_latest_price
             # all of which AlpacaLiveBroker implements.
+            #
+            # ARCHITECTURAL NOTE (WR-07): BinanceLiveBroker is intentionally NOT wired
+            # into AgentLoop. All fills from the agent loop — including any crypto symbols —
+            # are currently routed through AlpacaLiveBroker. BinanceLiveBroker participates
+            # only in startup reconciliation and BarEvent-based price tracking.
+            #
+            # To route crypto symbols (e.g. BTC/USDT) through BinanceLiveBroker, a broker
+            # routing layer keyed on symbol type would need to be introduced here.
+            # This is a known architectural limitation documented for future work.
             self.paper_broker: BrokerABC = self.alpaca_broker
 
             # Kill server: only constructed if a token is set (D-07: optional in dev/test)

@@ -506,3 +506,36 @@ async def test_pipeline_live_mode_without_token_skips_kill_server(
     # Other live components still present
     assert pipeline.alpaca_broker is not None
     assert pipeline._reconciler is not None
+
+
+async def test_pipeline_live_mode_binance_not_wired_to_agent_loop(
+    bus, sim_clock, mock_env, monkeypatch
+):
+    """WR-07: BinanceLiveBroker is NOT wired into AgentLoop by design.
+
+    All fills from the agent loop are routed through AlpacaLiveBroker (paper_broker).
+    BinanceLiveBroker participates only in reconciliation and price tracking.
+    This test documents and asserts the known architectural limitation.
+    """
+    monkeypatch.setenv("EXECUTION_MODE", "live")
+    monkeypatch.setenv("LIVE_BROKER__KILL_SWITCH_TOKEN", "live-test-token-with-sufficient-entropy")
+    monkeypatch.setenv("AGENT__REASONING_DB", ":memory:")
+    from trading_harness.agents.llm_provider import LLMProvider
+    from trading_harness.agents.pipeline import TradingPipeline
+    from trading_harness.config.settings import load_settings
+
+    settings = load_settings()
+    mock_llm = MagicMock(spec=LLMProvider)
+
+    with patch("trading_harness.execution.alpaca_broker.TradingClient", return_value=_make_alpaca_mock()):
+        with patch("trading_harness.execution.binance_broker.ccxt.binance", return_value=_make_ccxt_mock()):
+            pipeline = TradingPipeline(
+                bus=bus, clock=sim_clock, settings=settings,
+                llm_provider_override=mock_llm,
+            )
+
+    # By design: AgentLoop is wired to alpaca_broker (paper_broker), not binance_broker
+    assert pipeline.paper_broker is pipeline.alpaca_broker
+    # BinanceLiveBroker is constructed but not used as the fill broker for the agent loop
+    assert pipeline.binance_broker is not None
+    assert pipeline.paper_broker is not pipeline.binance_broker
