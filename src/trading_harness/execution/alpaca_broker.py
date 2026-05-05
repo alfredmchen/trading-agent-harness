@@ -29,7 +29,7 @@ from alpaca.trading.requests import MarketOrderRequest
 
 from trading_harness.core.bus import EventBus
 from trading_harness.core.clock import Clock
-from trading_harness.core.events import FillEvent, SystemEvent, SystemEventKind, TradeSignal
+from trading_harness.core.events import BarEvent, FillEvent, SystemEvent, SystemEventKind, TradeSignal
 from trading_harness.execution.broker_abc import BrokerABC
 from trading_harness.execution.order_store import OrdersTable
 from trading_harness.execution.paper_broker import (
@@ -68,6 +68,13 @@ class AlpacaLiveBroker(BrokerABC):
         self._positions: dict[str, Position] = {}
         self._cash: float = INITIAL_CAPITAL
         self._realized_pnl_today: float = 0.0
+        self._latest_prices: dict[str, float] = {}
+
+        # Pitfall 5: subscribe to BarEvent at construction time so latest_price
+        # tracking works even before reconciliation has run
+        @bus.subscribe(BarEvent)
+        async def _on_bar_subscriber(event: BarEvent) -> None:
+            self._on_bar(event)
 
     # ------------------------------------------------------------------
     # Sync-to-async wrappers — every TradingClient call goes through here
@@ -281,6 +288,20 @@ class AlpacaLiveBroker(BrokerABC):
         portfolio_value = self._cash + unrealized
         notional = signal.size * portfolio_value
         return notional / mid_price if mid_price > 0 else 0.0
+
+    def _on_bar(self, event: BarEvent) -> None:
+        """Track latest bar close for mid_price lookup in the LangGraph execute_fill node."""
+        self._latest_prices[event.symbol] = event.close
+        if event.symbol in self._positions:
+            self._positions[event.symbol].latest_price = event.close
+
+    def get_latest_price(self, symbol: str) -> float | None:
+        """Return latest bar close, or current_price from reconciliation if no bar yet."""
+        if symbol in self._latest_prices:
+            return self._latest_prices[symbol]
+        if symbol in self._positions:
+            return self._positions[symbol].latest_price
+        return None
 
     async def start(self) -> None:
         logger.info("alpaca_live_broker_started")
