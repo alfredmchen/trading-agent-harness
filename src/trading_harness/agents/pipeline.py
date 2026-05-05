@@ -167,12 +167,14 @@ class TradingPipeline:
         await self.data_pipeline.stop()
         await self.agent_loop.stop()
 
-        # Live-mode teardown
-        if self._kill_server is not None:
-            await self._kill_server.stop()
+        # Live-mode teardown: cancel task FIRST to stop any pending start() iteration,
+        # then call stop() to clean up the aiohttp runner (WR-03).
+        # If stop() were called first and raised, task cancellation would be skipped.
         if self._kill_server_task is not None:
             self._kill_server_task.cancel()
             await asyncio.gather(self._kill_server_task, return_exceptions=True)
+        if self._kill_server is not None:
+            await self._kill_server.stop()
         if self.alpaca_broker is not None:
             await self.alpaca_broker.stop()
         if self.binance_broker is not None:
