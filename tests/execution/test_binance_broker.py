@@ -30,7 +30,8 @@ def _make_signal(direction="BUY", size=0.10, symbol="BTC/USDT"):
 
 
 def _make_mock_exchange(*, fetch_order_result=None, fetch_order_raises=None,
-                       create_order_result=None, balance_result=None):
+                       create_order_result=None, balance_result=None,
+                       ticker_result=None):
     import ccxt.async_support as ccxt
     ex = AsyncMock()
     if fetch_order_raises is not None:
@@ -41,6 +42,9 @@ def _make_mock_exchange(*, fetch_order_result=None, fetch_order_raises=None,
         ex.create_order.return_value = create_order_result
     if balance_result is not None:
         ex.fetch_balance.return_value = balance_result
+    # WR-01: fetch_ticker is called after reconcile() to populate latest_price.
+    # Default returns a realistic ticker dict; callers may override via ticker_result.
+    ex.fetch_ticker.return_value = ticker_result if ticker_result is not None else {"last": 50000.0}
     ex.close = AsyncMock()
     return ex
 
@@ -242,9 +246,41 @@ async def test_binance_reconcile_adopts_balance_excludes_stablecoins(
     assert positions["BTC/USDT"].quantity == 0.5
     # Pitfall 6: avg_entry_price unknown
     assert positions["BTC/USDT"].avg_entry_price == 0.0
+    # WR-01: latest_price populated from fetch_ticker (mock returns {"last": 50000.0})
+    assert positions["BTC/USDT"].latest_price == 50000.0
     # Reconciliation events emitted
     rec_events = [e for e in received_events if e.kind == SystemEventKind.POSITION_RECONCILIATION]
     assert len(rec_events) >= 2  # one for BTC, one for ETH
+
+
+async def test_binance_reconcile_latest_price_falls_back_on_ticker_error(
+    bus, sim_clock, settings_with_binance, orders_table
+):
+    """WR-01: if fetch_ticker raises, latest_price stays 0.0 and reconcile still completes."""
+    import ccxt.async_support as ccxt
+    from trading_harness.execution.binance_broker import BinanceLiveBroker
+
+    balance_result = {
+        "BTC": {"free": 0.5, "used": 0.0, "total": 0.5},
+    }
+    mock_exchange = _make_mock_exchange(balance_result=balance_result)
+    mock_exchange.fetch_ticker.side_effect = ccxt.ExchangeError("rate limit hit")
+
+    with patch("trading_harness.execution.binance_broker.ccxt.binance", return_value=mock_exchange):
+        broker = BinanceLiveBroker(
+            bus=bus, clock=sim_clock,
+            settings=settings_with_binance, orders_table=orders_table,
+        )
+        await bus.start()
+        try:
+            await broker.reconcile()  # MUST NOT raise
+        finally:
+            bus.halt()
+
+    positions = broker.get_positions()
+    assert "BTC/USDT" in positions
+    # Falls back to 0.0 when fetch_ticker raises
+    assert positions["BTC/USDT"].latest_price == 0.0
 
 
 # ---------------------------------------------------------------------------

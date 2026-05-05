@@ -280,6 +280,21 @@ class BinanceLiveBroker(BrokerABC):
                         f"(local_qty={self._positions[symbol].quantity} exchange_qty=0)"
                     ),
                 ))
+        # WR-01: populate latest_price from fetch_ticker() for each reconciled position.
+        # Without this, position_pct() returns 0.0 for all reconciled positions, bypassing
+        # the max_position_pct circuit breaker until a BarEvent arrives for that symbol.
+        for symbol, pos in exchange_map.items():
+            try:
+                ticker = await self._exchange.fetch_ticker(symbol)
+                pos.latest_price = float(ticker.get("last") or 0.0)
+            except Exception as e:
+                # Pitfall 6 extended: log warning but proceed with latest_price=0.0
+                logger.warning(
+                    "binance_reconcile_ticker_error",
+                    symbol=symbol,
+                    exc=str(e),
+                )
+
         self._positions = exchange_map
         logger.info("binance_reconcile_complete", position_count=len(exchange_map))
 
