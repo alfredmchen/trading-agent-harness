@@ -28,14 +28,22 @@ class Reconciler:
 
         On asyncio.TimeoutError: logs and RETURNS — does not raise. Trading begins with
         potentially stale positions; the risk engine constrains losses.
+
+        WR-05: Explicitly create Tasks (not bare coroutines) before passing to gather.
+        On Python 3.10 and earlier, passing coroutines directly to gather() does not
+        guarantee cancellation propagation when wait_for times out — the other coroutines
+        may continue running as orphaned background tasks and mutate broker state after
+        run() has returned. Creating Tasks explicitly allows us to cancel each one
+        individually on timeout.
         """
         if not self._brokers:
             logger.info("reconciliation_skipped", reason="no_brokers")
             return
 
+        tasks = [asyncio.create_task(b.reconcile()) for b in self._brokers]
         try:
             await asyncio.wait_for(
-                asyncio.gather(*[b.reconcile() for b in self._brokers]),
+                asyncio.gather(*tasks),
                 timeout=float(self._timeout_seconds),
             )
             logger.info(
@@ -43,6 +51,10 @@ class Reconciler:
                 broker_count=len(self._brokers),
             )
         except asyncio.TimeoutError:
+            # Cancel all tasks that may still be running
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
             logger.error(
                 "reconciliation_timeout",
                 timeout_seconds=self._timeout_seconds,
