@@ -111,7 +111,7 @@ Plans:
 - [x] 05-04-PLAN.md — Wave 1: KillServer (aiohttp, hmac.compare_digest) + Reconciler timeout wrapper (RISK-03)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 05-05-PLAN.md — Wave 2: TradingPipeline mode-aware integration + live-mode integration tests (RISK-03)
+- [x] 05-05-PLAN.md — Wave 2: TradingPipeline mode-aware integration + live-mode integration tests (RISK-03)
 **UI hint**: no
 
 ### Phase 6: Multi-Agent Coordination
