@@ -1,0 +1,283 @@
+"""BinanceLiveBroker — live crypto broker via ccxt.async_support (Phase 5: RISK-03, D-02, D-03, D-11, D-12).
+
+Uses the SAME exchange family as Phase 2 BinanceAdapter (ccxt 4.5.51) but the async_support
+namespace which is fully coroutine-based — no asyncio.to_thread wrapping needed.
+
+Idempotency (D-11): generate a deterministic client_order_id from (symbol, timestamp).
+Use fetch_order(client_order_id, symbol) BEFORE every create_order. Catch ONLY
+ccxt.OrderNotFound — broad ccxt.ExchangeError would swallow auth/network/rate-limit
+errors (Pitfall 4).
+
+Reconciliation (D-12): on startup, call fetch_balance() and turn non-zero spot
+balances into Position entries with avg_entry_price=0.0 (Pitfall 6 — fetch_balance
+has no cost basis). Emit SystemEvent(POSITION_RECONCILIATION) for each change.
+
+Threat mitigations:
+    - T-5-01: BINANCE_API_KEY/SECRET never logged
+    - T-5-04: idempotency via OrdersTable + fetch_order check (catches OrderNotFound only)
+    - T-5-11: ccxt session leak — stop() awaits exchange.close()
+"""
+from __future__ import annotations
+
+import asyncio
+from typing import Optional
+
+import ccxt.async_support as ccxt
+import structlog
+
+from trading_harness.core.bus import EventBus
+from trading_harness.core.clock import Clock
+from trading_harness.core.events import FillEvent, SystemEvent, SystemEventKind, TradeSignal
+from trading_harness.execution.broker_abc import BrokerABC
+from trading_harness.execution.order_store import OrdersTable
+from trading_harness.execution.paper_broker import (
+    INITIAL_CAPITAL,
+    Position,
+    PortfolioStateImpl,
+)
+
+logger = structlog.get_logger(__name__)
+
+# Currencies excluded from spot balance → position conversion (Pitfall 6 / RESEARCH Pattern 3)
+_QUOTE_AND_RESERVED = frozenset({
+    "USDT", "BUSD", "USDC", "BNB",
+    "free", "used", "total", "info", "timestamp", "datetime", "debt",
+})
+
+
+class BinanceLiveBroker(BrokerABC):
+    """Live crypto broker via ccxt.async_support (RISK-03, D-02, D-03)."""
+
+    def __init__(
+        self,
+        bus: EventBus,
+        clock: Clock,
+        settings,
+        orders_table: OrdersTable,
+    ) -> None:
+        # INFRA-04 guard (T-5-01) — settings.binance_api_key is required str at top-level,
+        # but defensive check guards against test fixtures that may set "" or None
+        if not settings.binance_api_key or not settings.binance_api_secret:
+            raise ValueError(
+                "BinanceLiveBroker requires BINANCE_API_KEY and BINANCE_API_SECRET in Settings"
+            )
+        self._bus = bus
+        self._clock = clock
+        self._exchange = ccxt.binance({
+            "apiKey": settings.binance_api_key,
+            "secret": settings.binance_api_secret,
+            "enableRateLimit": True,
+            "options": {"defaultType": "spot"},
+        })
+        self._orders_table = orders_table
+        self._positions: dict[str, Position] = {}
+        self._cash: float = INITIAL_CAPITAL
+        self._realized_pnl_today: float = 0.0
+
+    # ------------------------------------------------------------------
+    # Idempotency lookup — Pitfall 4: catch ONLY OrderNotFound
+    # ------------------------------------------------------------------
+
+    async def _fetch_order_or_none(self, client_order_id: str, symbol: str):
+        """Return ccxt order dict if found, None on OrderNotFound. Re-raise other exceptions."""
+        try:
+            return await self._exchange.fetch_order(client_order_id, symbol)
+        except ccxt.OrderNotFound:
+            return None
+        # ccxt.ExchangeError (auth, network, rate-limit) propagates — Pitfall 4
+
+    # ------------------------------------------------------------------
+    # BrokerABC interface
+    # ------------------------------------------------------------------
+
+    async def fill(self, signal: TradeSignal, mid_price: float) -> FillEvent | None:
+        """Submit or skip an order with idempotency check (D-11).
+
+        Flow:
+            1. HOLD → return None
+            2. Build deterministic client_order_id from (symbol, timestamp)
+            3. fetch_order(client_oid, symbol) — catch only OrderNotFound
+            4. If found and status in ("closed", "filled"), return reconstructed FillEvent
+            5. Otherwise create_order(symbol, "market", side, amount), upsert orders table
+            6. Publish FillEvent and return
+        """
+        if signal.direction == "HOLD":
+            return None
+
+        client_oid = f"harness-{signal.symbol}-{int(signal.timestamp.timestamp())}"
+
+        try:
+            existing = await self._fetch_order_or_none(client_oid, signal.symbol)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning("binance_lookup_error", symbol=signal.symbol, exc=str(e))
+            return None
+
+        if existing is not None:
+            status = existing.get("status", "").lower()
+            logger.info(
+                "binance_order_already_exists",
+                client_order_id=client_oid,
+                status=status,
+            )
+            if status in ("closed", "filled") and existing.get("filled") and existing.get("average"):
+                fill = FillEvent(
+                    timestamp=self._clock.now(),
+                    symbol=signal.symbol,
+                    direction=signal.direction,
+                    quantity=float(existing["filled"]),
+                    fill_price=float(existing["average"]),
+                )
+                await self._bus.publish(fill)
+                return fill
+            return None
+
+        # Fresh submission
+        side = "buy" if signal.direction == "BUY" else "sell"
+        amount = self._compute_amount(signal, mid_price)
+
+        try:
+            order = await self._exchange.create_order(
+                signal.symbol, "market", side, amount,
+                params={"clientOrderId": client_oid},
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning("binance_fill_error", symbol=signal.symbol, exc=str(e))
+            return None
+
+        # Persist order_id
+        order_id = str(order.get("id") or client_oid)
+        await self._orders_table.upsert(
+            order_id=order_id,
+            symbol=signal.symbol,
+            side=signal.direction,
+            quantity=float(order.get("filled") or amount),
+            status=str(order.get("status") or "submitted"),
+            exchange="binance",
+        )
+
+        filled_qty = float(order.get("filled") or amount)
+        fill_price = float(order.get("average") or mid_price)
+        fill = FillEvent(
+            timestamp=self._clock.now(),
+            symbol=signal.symbol,
+            direction=signal.direction,
+            quantity=filled_qty,
+            fill_price=fill_price,
+        )
+        await self._bus.publish(fill)
+        logger.info(
+            "binance_fill",
+            symbol=fill.symbol,
+            direction=fill.direction,
+            quantity=fill.quantity,
+            fill_price=fill.fill_price,
+        )
+        return fill
+
+    def get_positions(self) -> dict[str, Position]:
+        return self._positions
+
+    def get_portfolio_state(self) -> PortfolioStateImpl:
+        unrealized = sum(
+            pos.quantity * pos.latest_price for pos in self._positions.values()
+        )
+        portfolio_value = self._cash + unrealized
+        return PortfolioStateImpl(
+            _positions={
+                sym: Position(
+                    symbol=p.symbol,
+                    quantity=p.quantity,
+                    avg_entry_price=p.avg_entry_price,
+                    latest_price=p.latest_price,
+                )
+                for sym, p in self._positions.items()
+            },
+            _portfolio_value=portfolio_value,
+            _realized_pnl_today=self._realized_pnl_today,
+        )
+
+    async def reconcile(self) -> None:
+        """Adopt exchange-side spot balances on startup (D-12).
+
+        Pitfall 6: fetch_balance() does NOT return avg_entry_price. Reconciled positions
+        get avg_entry_price=0.0 — documented limitation. Risk engine uses this state but
+        will compute incorrect unrealized P&L until a fresh fill updates entry price.
+        """
+        try:
+            balance = await self._exchange.fetch_balance()
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.warning("binance_reconcile_fetch_error", exc=str(e))
+            return
+
+        exchange_map: dict[str, Position] = {}
+        for currency, info in balance.items():
+            if currency in _QUOTE_AND_RESERVED:
+                continue
+            if not isinstance(info, dict):
+                continue
+            total = info.get("total", 0)
+            if not total or float(total) <= 0:
+                continue
+            symbol = f"{currency}/USDT"
+            exchange_map[symbol] = Position(
+                symbol=symbol,
+                quantity=float(total),
+                avg_entry_price=0.0,  # Pitfall 6: not available from fetch_balance
+                latest_price=0.0,
+            )
+
+        for symbol, ex_pos in exchange_map.items():
+            local_pos = self._positions.get(symbol)
+            if local_pos != ex_pos:
+                local_qty = getattr(local_pos, "quantity", None)
+                await self._bus.publish(SystemEvent(
+                    timestamp=self._clock.now(),
+                    kind=SystemEventKind.POSITION_RECONCILIATION,
+                    message=(
+                        f"binance: adopted exchange state for {symbol}: "
+                        f"local_qty={local_qty} exchange_qty={ex_pos.quantity} "
+                        f"avg_entry_price=unknown"
+                    ),
+                ))
+        for symbol in list(self._positions.keys()):
+            if symbol not in exchange_map:
+                await self._bus.publish(SystemEvent(
+                    timestamp=self._clock.now(),
+                    kind=SystemEventKind.POSITION_RECONCILIATION,
+                    message=(
+                        f"binance: dropped local-only position {symbol} "
+                        f"(local_qty={self._positions[symbol].quantity} exchange_qty=0)"
+                    ),
+                ))
+        self._positions = exchange_map
+        logger.info("binance_reconcile_complete", position_count=len(exchange_map))
+
+    async def start(self) -> None:
+        logger.info("binance_live_broker_started")
+
+    async def stop(self) -> None:
+        """Close the ccxt aiohttp session (T-5-11)."""
+        try:
+            await self._exchange.close()
+        except Exception as e:
+            logger.warning("binance_close_error", exc=str(e))
+        logger.info("binance_live_broker_stopped")
+
+    # ------------------------------------------------------------------
+    # Helpers
+    # ------------------------------------------------------------------
+
+    def _compute_amount(self, signal: TradeSignal, mid_price: float) -> float:
+        """Compute base-currency amount from signal.size (fraction of portfolio) and mid_price."""
+        unrealized = sum(
+            pos.quantity * pos.latest_price for pos in self._positions.values()
+        )
+        portfolio_value = self._cash + unrealized
+        notional = signal.size * portfolio_value
+        return notional / mid_price if mid_price > 0 else 0.0
