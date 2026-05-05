@@ -358,3 +358,151 @@ async def test_trading_pipeline_construction_order(
     assert BarEvent in bus._subscribers, "PaperBroker must subscribe to BarEvent at __init__"
     assert IndicatorEvent in bus._subscribers, "AgentLoop must subscribe to IndicatorEvent at __init__"
     assert NewsEvent in bus._subscribers, "AgentLoop must subscribe to NewsEvent at __init__"
+
+
+# ===========================================================================
+# Phase 5: Live mode integration tests (RISK-03)
+# ===========================================================================
+
+
+@pytest.fixture
+def live_settings(mock_env, monkeypatch):
+    """Settings configured for execution_mode=live with a kill switch token."""
+    monkeypatch.setenv("EXECUTION_MODE", "live")
+    monkeypatch.setenv("LIVE_BROKER__KILL_SWITCH_TOKEN", "live-test-token")
+    monkeypatch.setenv("LIVE_BROKER__KILL_SWITCH_HOST", "127.0.0.1")
+    monkeypatch.setenv("LIVE_BROKER__KILL_SWITCH_PORT", "0")  # OS-assigned
+    monkeypatch.setenv("LIVE_BROKER__RECONCILIATION_TIMEOUT_SECONDS", "5")
+    from trading_harness.config.settings import load_settings
+    return load_settings()
+
+
+def _make_alpaca_mock():
+    """Mock alpaca TradingClient — no positions, no orders."""
+    mock_client = MagicMock()
+    mock_client.get_all_positions.return_value = []
+    return mock_client
+
+
+def _make_ccxt_mock():
+    """Mock ccxt.async_support.binance — empty balance, no orders."""
+    mock_exchange = AsyncMock()
+    mock_exchange.fetch_balance.return_value = {}
+    mock_exchange.close = AsyncMock()
+    return mock_exchange
+
+
+async def test_pipeline_paper_mode_no_live_components(bus, sim_clock, mock_env):
+    """Paper mode: alpaca_broker, binance_broker, _orders_table, _kill_server all None."""
+    from trading_harness.agents.llm_provider import LLMProvider
+    from trading_harness.agents.pipeline import TradingPipeline
+    from trading_harness.config.settings import load_settings
+
+    settings = load_settings()
+    assert settings.execution_mode == "paper"
+
+    mock_llm = MagicMock(spec=LLMProvider)
+    pipeline = TradingPipeline(
+        bus=bus, clock=sim_clock, settings=settings,
+        llm_provider_override=mock_llm,
+    )
+    assert pipeline.alpaca_broker is None
+    assert pipeline.binance_broker is None
+    assert pipeline._orders_table is None
+    assert pipeline._kill_server is None
+    assert pipeline._reconciler is None
+
+
+async def test_pipeline_live_mode_constructs_all_components(
+    bus, sim_clock, live_settings, monkeypatch
+):
+    """Live mode: alpaca_broker, binance_broker, _orders_table, _kill_server, _reconciler all set."""
+    from trading_harness.agents.llm_provider import LLMProvider
+    from trading_harness.agents.pipeline import TradingPipeline
+
+    mock_llm = MagicMock(spec=LLMProvider)
+    monkeypatch.setenv("AGENT__REASONING_DB", ":memory:")
+    # Reload settings so AGENT__REASONING_DB takes effect
+    from trading_harness.config.settings import load_settings
+    settings = load_settings()
+    assert settings.execution_mode == "live"
+
+    with patch("trading_harness.execution.alpaca_broker.TradingClient", return_value=_make_alpaca_mock()):
+        with patch("trading_harness.execution.binance_broker.ccxt.binance", return_value=_make_ccxt_mock()):
+            pipeline = TradingPipeline(
+                bus=bus, clock=sim_clock, settings=settings,
+                llm_provider_override=mock_llm,
+            )
+
+    assert pipeline.alpaca_broker is not None
+    assert pipeline.binance_broker is not None
+    assert pipeline._orders_table is not None
+    assert pipeline._kill_server is not None
+    assert pipeline._reconciler is not None
+    # paper_broker keyword for AgentLoop wiring is the alpaca broker in live mode
+    assert pipeline.paper_broker is pipeline.alpaca_broker
+
+
+async def test_pipeline_live_mode_start_stop_lifecycle(
+    bus, sim_clock, live_settings, monkeypatch
+):
+    """start() runs reconcile + kill server; stop() tears down cleanly."""
+    from trading_harness.agents.llm_provider import LLMProvider
+    from trading_harness.agents.pipeline import TradingPipeline
+
+    mock_llm = MagicMock(spec=LLMProvider)
+    monkeypatch.setenv("AGENT__REASONING_DB", ":memory:")
+    from trading_harness.config.settings import load_settings
+    settings = load_settings()
+
+    alpaca_mock = _make_alpaca_mock()
+    ccxt_mock = _make_ccxt_mock()
+
+    # Patch asyncio.to_thread inside alpaca_broker so reconcile() can run synchronously
+    async def fake_to_thread(fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+
+    with patch("trading_harness.execution.alpaca_broker.TradingClient", return_value=alpaca_mock):
+        with patch("trading_harness.execution.alpaca_broker.asyncio.to_thread", side_effect=fake_to_thread):
+            with patch("trading_harness.execution.binance_broker.ccxt.binance", return_value=ccxt_mock):
+                pipeline = TradingPipeline(
+                    bus=bus, clock=sim_clock, settings=settings,
+                    llm_provider_override=mock_llm,
+                )
+                await pipeline.start(run_adapters=False)
+                try:
+                    # Reconcile fetched both brokers' positions
+                    assert alpaca_mock.get_all_positions.call_count >= 1
+                    assert ccxt_mock.fetch_balance.call_count >= 1
+                    # Kill server task created
+                    assert pipeline._kill_server_task is not None
+                finally:
+                    await pipeline.stop()
+                # ccxt exchange closed on stop (T-5-11)
+                assert ccxt_mock.close.call_count >= 1
+
+
+async def test_pipeline_live_mode_without_token_skips_kill_server(
+    bus, sim_clock, mock_env, monkeypatch
+):
+    """If LIVE_BROKER__KILL_SWITCH_TOKEN is unset, _kill_server stays None."""
+    monkeypatch.setenv("EXECUTION_MODE", "live")
+    monkeypatch.delenv("LIVE_BROKER__KILL_SWITCH_TOKEN", raising=False)
+    monkeypatch.setenv("AGENT__REASONING_DB", ":memory:")
+    from trading_harness.agents.llm_provider import LLMProvider
+    from trading_harness.agents.pipeline import TradingPipeline
+    from trading_harness.config.settings import load_settings
+
+    settings = load_settings()
+    mock_llm = MagicMock(spec=LLMProvider)
+
+    with patch("trading_harness.execution.alpaca_broker.TradingClient", return_value=_make_alpaca_mock()):
+        with patch("trading_harness.execution.binance_broker.ccxt.binance", return_value=_make_ccxt_mock()):
+            pipeline = TradingPipeline(
+                bus=bus, clock=sim_clock, settings=settings,
+                llm_provider_override=mock_llm,
+            )
+    assert pipeline._kill_server is None
+    # Other live components still present
+    assert pipeline.alpaca_broker is not None
+    assert pipeline._reconciler is not None
