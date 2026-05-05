@@ -83,13 +83,23 @@ class OrdersTable:
         status: str,
         exchange: str,
     ) -> None:
-        """Upsert one order row (idempotent for retries, D-11)."""
+        """Upsert one order row (idempotent for retries, D-11).
+
+        CR-04: Use INSERT ... ON CONFLICT(order_id) DO UPDATE SET instead of
+        INSERT OR REPLACE. SQLite's INSERT OR REPLACE is implemented as DELETE + INSERT,
+        which rewrites submitted_at on every status update and destroys the original
+        submission timestamp (audit trail integrity failure). ON CONFLICT preserves
+        submitted_at from the first insert and only updates mutable fields.
+        """
         if self._conn is None:
             raise RuntimeError("OrdersTable.start() must be called before upsert()")
         await self._conn.execute(
-            "INSERT OR REPLACE INTO orders "
+            "INSERT INTO orders "
             "(order_id, symbol, side, quantity, status, submitted_at, exchange) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "VALUES (?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT(order_id) DO UPDATE SET "
+            "  status=excluded.status, "
+            "  quantity=excluded.quantity",
             (
                 order_id,
                 symbol,
