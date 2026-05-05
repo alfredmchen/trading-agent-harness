@@ -104,3 +104,9 @@ class TestEventTypeDistinctness:
     def test_all_four_event_types_are_distinct(self):
         types = {EventType.BAR, EventType.SIGNAL, EventType.ORDER, EventType.SYSTEM}
         assert len(types) == 4
+
+
+def test_position_reconciliation_kind():
+    """Phase 5 D-12: SystemEventKind has POSITION_RECONCILIATION member."""
+    from trading_harness.core.events import SystemEventKind
+    assert SystemEventKind.POSITION_RECONCILIATION.value == "position_reconciliation"

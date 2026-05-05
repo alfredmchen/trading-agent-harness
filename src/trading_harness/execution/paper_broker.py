@@ -18,6 +18,7 @@ import structlog
 from trading_harness.core.bus import EventBus
 from trading_harness.core.clock import Clock
 from trading_harness.core.events import BarEvent, FillEvent, TradeSignal
+from trading_harness.execution.broker_abc import BrokerABC
 from trading_harness.risk.engine import PortfolioState
 
 if TYPE_CHECKING:
@@ -81,7 +82,7 @@ class PortfolioStateImpl:
         return notional / self._portfolio_value
 
 
-class PaperBroker:
+class PaperBroker(BrokerABC):
     """Simulated broker with deterministic 5 bps slippage (RISK-02).
 
     Responsibilities:
@@ -254,3 +255,7 @@ class PaperBroker:
             _portfolio_value=self._portfolio_value,
             _realized_pnl_today=self._realized_pnl_today,
         )
+
+    def get_positions(self) -> dict[str, Position]:
+        """Return current in-memory positions (BrokerABC requirement, D-02)."""
+        return self._positions
