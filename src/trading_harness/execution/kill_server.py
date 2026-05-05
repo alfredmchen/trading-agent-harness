@@ -15,6 +15,7 @@ Threat mitigations:
 from __future__ import annotations
 
 import hmac
+import socket
 from typing import Optional
 
 import structlog
@@ -90,19 +91,23 @@ class KillServer:
 
         Do NOT use web.run_app — it creates its own event loop and conflicts with
         our existing asyncio loop.
+
+        WR-06: When port=0 is requested, pre-bind a socket to discover the OS-assigned
+        port BEFORE constructing TCPSite, avoiding access to the private aiohttp
+        attribute `_server` (no stability guarantee across aiohttp versions).
         """
+        # WR-06: resolve OS-assigned port via a temporary pre-bound socket before
+        # constructing TCPSite; avoids the private `site._server.sockets` pattern.
+        if self._port == 0:
+            with socket.socket() as sock:
+                sock.bind((self._host, 0))
+                self._port = sock.getsockname()[1]
+
         app = self._build_app()
         self._runner = web.AppRunner(app)
         await self._runner.setup()
         site = web.TCPSite(self._runner, self._host, self._port)
         await site.start()
-        # When port=0 is requested, capture the OS-assigned port for callers/tests
-        if self._port == 0:
-            first_site = next(iter(self._runner.sites), None)
-            if first_site is not None and first_site._server is not None:
-                sockets = first_site._server.sockets or []
-                if sockets:
-                    self._port = sockets[0].getsockname()[1]
         # T-5-17: never log the token
         logger.info("kill_server_started", host=self._host, port=self._port)
 
