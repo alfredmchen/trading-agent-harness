@@ -12,7 +12,7 @@ Security (INFRA-04):
 - Never log the Settings object or any of its fields (keys would appear in logs)
 """
 import sys
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import Field, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -241,7 +241,9 @@ class Settings(BaseSettings):
     live_broker: LiveBrokerSettings = Field(default_factory=LiveBrokerSettings)
 
     # --- Execution mode (Phase 5: D-01) ---
-    execution_mode: str = Field(
+    # WR-04: Literal constraint rejects typos (e.g. "liv") at startup with a clear error
+    # rather than silently falling through to paper mode and discarding live signals.
+    execution_mode: Literal["paper", "live"] = Field(
         default="paper",
         description="paper | live — selects broker at startup, no code change needed (D-01)",
     )
