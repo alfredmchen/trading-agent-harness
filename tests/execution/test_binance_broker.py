@@ -299,3 +299,40 @@ async def test_binance_api_key_not_in_logs(
     # mock_env sets BINANCE_API_KEY=test-api-key, BINANCE_API_SECRET=test-api-secret
     assert "test-api-key" not in full_log_text
     assert "test-api-secret" not in full_log_text
+
+
+# ---------------------------------------------------------------------------
+# Portfolio state update after fill (CR-02)
+# ---------------------------------------------------------------------------
+
+async def test_binance_buy_fill_updates_cash_and_position(
+    bus, sim_clock, settings_with_binance, orders_table
+):
+    """CR-02: after a BUY fill, _cash decreases and _positions contains the symbol."""
+    import ccxt.async_support as ccxt
+    from trading_harness.execution.binance_broker import BinanceLiveBroker
+    from trading_harness.execution.paper_broker import INITIAL_CAPITAL
+
+    mock_exchange = _make_mock_exchange(
+        fetch_order_raises=ccxt.OrderNotFound("nope"),
+        create_order_result={
+            "id": "binance-buy-1",
+            "status": "closed",
+            "filled": 0.001,
+            "average": 50000.0,
+            "symbol": "BTC/USDT",
+        },
+    )
+    with patch("trading_harness.execution.binance_broker.ccxt.binance", return_value=mock_exchange):
+        broker = BinanceLiveBroker(
+            bus=bus, clock=sim_clock,
+            settings=settings_with_binance, orders_table=orders_table,
+        )
+        fill = await broker.fill(_make_signal(direction="BUY"), mid_price=50000.0)
+
+    assert fill is not None
+    # Notional = 0.001 * 50000 = 50.0
+    assert broker._cash < INITIAL_CAPITAL
+    assert abs(broker._cash - (INITIAL_CAPITAL - 50.0)) < 0.01
+    assert "BTC/USDT" in broker._positions
+    assert abs(broker._positions["BTC/USDT"].quantity - 0.001) < 1e-9

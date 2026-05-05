@@ -294,3 +294,72 @@ async def test_alpaca_api_key_not_in_logs(
     full_log_text += "\n" + "\n".join(str(record.args) for record in caplog.records if record.args)
     assert "test-alpaca-key" not in full_log_text
     assert "test-alpaca-secret" not in full_log_text
+
+
+# ---------------------------------------------------------------------------
+# Portfolio state update after fill (CR-02)
+# ---------------------------------------------------------------------------
+
+async def test_alpaca_buy_fill_updates_cash_and_position(
+    bus, sim_clock, settings_with_alpaca, orders_table
+):
+    """CR-02: after a BUY fill, _cash decreases and _positions contains the symbol."""
+    from trading_harness.execution.alpaca_broker import AlpacaLiveBroker
+    from trading_harness.execution.paper_broker import INITIAL_CAPITAL
+
+    mock_client = MagicMock()
+    mock_client.get_order_by_client_id.side_effect = _make_api_error(404)
+    mock_client.submit_order.return_value = _make_mock_order(
+        filled_qty="10", filled_avg_price="150.0"
+    )
+
+    with patch("trading_harness.execution.alpaca_broker.TradingClient", return_value=mock_client):
+        with patch("trading_harness.execution.alpaca_broker.asyncio.to_thread", side_effect=_fake_to_thread):
+            broker = AlpacaLiveBroker(
+                bus=bus, clock=sim_clock,
+                settings=settings_with_alpaca, orders_table=orders_table,
+            )
+            fill = await broker.fill(_make_signal(direction="BUY", size=0.10), mid_price=150.0)
+
+    assert fill is not None
+    # Cash must have decreased by notional (10 * 150.0 = 1500)
+    assert broker._cash < INITIAL_CAPITAL
+    assert abs(broker._cash - (INITIAL_CAPITAL - 1500.0)) < 0.01
+    # Position must exist
+    assert "AAPL" in broker._positions
+    assert abs(broker._positions["AAPL"].quantity - 10.0) < 0.01
+
+
+async def test_alpaca_sell_fill_updates_cash_and_removes_position(
+    bus, sim_clock, settings_with_alpaca, orders_table
+):
+    """CR-02: after BUY then SELL fill, position is removed and cash restored."""
+    from trading_harness.execution.alpaca_broker import AlpacaLiveBroker
+    from trading_harness.execution.paper_broker import INITIAL_CAPITAL
+
+    mock_client = MagicMock()
+    mock_client.get_order_by_client_id.side_effect = _make_api_error(404)
+    mock_client.submit_order.return_value = _make_mock_order(
+        filled_qty="10", filled_avg_price="150.0"
+    )
+
+    with patch("trading_harness.execution.alpaca_broker.TradingClient", return_value=mock_client):
+        with patch("trading_harness.execution.alpaca_broker.asyncio.to_thread", side_effect=_fake_to_thread):
+            broker = AlpacaLiveBroker(
+                bus=bus, clock=sim_clock,
+                settings=settings_with_alpaca, orders_table=orders_table,
+            )
+            # First BUY to establish a position
+            await broker.fill(_make_signal(direction="BUY", size=0.10), mid_price=150.0)
+            assert "AAPL" in broker._positions
+            cash_after_buy = broker._cash
+
+            # Now SELL — should remove position and restore cash
+            mock_client.submit_order.return_value = _make_mock_order(
+                filled_qty="10", filled_avg_price="155.0"
+            )
+            await broker.fill(_make_signal(direction="SELL", size=0.10), mid_price=155.0)
+
+    assert "AAPL" not in broker._positions
+    assert broker._cash > cash_after_buy  # cash recovered after sell
+    assert broker._realized_pnl_today > 0  # profit on sell

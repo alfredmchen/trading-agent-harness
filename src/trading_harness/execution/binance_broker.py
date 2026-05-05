@@ -175,6 +175,19 @@ class BinanceLiveBroker(BrokerABC):
             quantity=filled_qty,
             fill_price=fill_price,
         )
+
+        # CR-02: update internal portfolio state after fill (mirrors PaperBroker pattern)
+        notional = filled_qty * fill_price
+        if signal.direction == "BUY":
+            self._update_position_buy(signal.symbol, filled_qty, fill_price)
+            self._cash -= notional
+        else:  # SELL
+            if signal.symbol in self._positions:
+                avg_entry = self._positions[signal.symbol].avg_entry_price
+                self._realized_pnl_today += (fill_price - avg_entry) * filled_qty
+            self._update_position_sell(signal.symbol, filled_qty)
+            self._cash += notional
+
         await self._bus.publish(fill)
         logger.info(
             "binance_fill",
@@ -279,6 +292,33 @@ class BinanceLiveBroker(BrokerABC):
     # ------------------------------------------------------------------
     # Helpers
     # ------------------------------------------------------------------
+
+    def _update_position_buy(self, symbol: str, quantity: float, fill_price: float) -> None:
+        """Update or create position for a BUY fill (weighted average entry). Mirrors PaperBroker."""
+        if symbol in self._positions:
+            pos = self._positions[symbol]
+            total_qty = pos.quantity + quantity
+            pos.avg_entry_price = (
+                (pos.quantity * pos.avg_entry_price + quantity * fill_price) / total_qty
+            )
+            pos.quantity = total_qty
+        else:
+            self._positions[symbol] = Position(
+                symbol=symbol,
+                quantity=quantity,
+                avg_entry_price=fill_price,
+                latest_price=fill_price,
+            )
+
+    def _update_position_sell(self, symbol: str, quantity: float) -> None:
+        """Reduce or close position for a SELL fill. Mirrors PaperBroker."""
+        if symbol not in self._positions:
+            logger.warning("binance_sell_without_position", symbol=symbol)
+            return
+        pos = self._positions[symbol]
+        pos.quantity -= quantity
+        if pos.quantity <= 0:
+            del self._positions[symbol]
 
     def _compute_amount(self, signal: TradeSignal, mid_price: float) -> float:
         """Compute base-currency amount from signal.size (fraction of portfolio) and mid_price."""
