@@ -369,7 +369,7 @@ async def test_trading_pipeline_construction_order(
 def live_settings(mock_env, monkeypatch):
     """Settings configured for execution_mode=live with a kill switch token."""
     monkeypatch.setenv("EXECUTION_MODE", "live")
-    monkeypatch.setenv("LIVE_BROKER__KILL_SWITCH_TOKEN", "live-test-token")
+    monkeypatch.setenv("LIVE_BROKER__KILL_SWITCH_TOKEN", "live-test-token-with-sufficient-entropy")
     monkeypatch.setenv("LIVE_BROKER__KILL_SWITCH_HOST", "127.0.0.1")
     monkeypatch.setenv("LIVE_BROKER__KILL_SWITCH_PORT", "0")  # OS-assigned
     monkeypatch.setenv("LIVE_BROKER__RECONCILIATION_TIMEOUT_SECONDS", "5")

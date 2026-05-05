@@ -14,7 +14,7 @@ Security (INFRA-04):
 import sys
 from typing import Optional
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -167,9 +167,23 @@ class LiveBrokerSettings(BaseSettings):
         default=None,
         description="Kill server auth token (INFRA-04: env only). Required in live mode.",
     )
-    kill_switch_host: str = Field(default="0.0.0.0")
+    kill_switch_host: str = Field(
+        default="127.0.0.1",
+        description=(
+            "Interface the kill server binds to. Defaults to loopback only (RISK-03). "
+            "Set LIVE_BROKER__KILL_SWITCH_HOST=0.0.0.0 only if external access is required."
+        ),
+    )
     kill_switch_port: int = Field(default=8765)
     reconciliation_timeout_seconds: int = Field(default=30)
+
+    @field_validator("kill_switch_token")
+    @classmethod
+    def _token_length(cls, v: Optional[str]) -> Optional[str]:
+        """Enforce a minimum of 32 characters to prevent weak tokens (RISK-03)."""
+        if v is not None and len(v) < 32:
+            raise ValueError("kill_switch_token must be at least 32 characters")
+        return v
 
 
 class Settings(BaseSettings):
