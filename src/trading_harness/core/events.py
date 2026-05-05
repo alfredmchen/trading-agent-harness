@@ -192,6 +192,7 @@ class SystemEventKind(str, Enum):
     CIRCUIT_BREAKER_TRIGGERED = "circuit_breaker_triggered"
     DATA_QUALITY_VIOLATION = "data_quality_violation"
     RISK_VIOLATION = "risk_violation"
+    POSITION_RECONCILIATION = "position_reconciliation"  # Phase 5: D-12
 
 
 class SystemEvent(Event):

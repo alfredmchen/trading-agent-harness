@@ -150,6 +150,28 @@ class ObservabilitySettings(BaseSettings):
     )
 
 
+class LiveBrokerSettings(BaseSettings):
+    """Live broker and kill server configuration (Phase 5: RISK-03).
+
+    Override via .env using double-underscore delimiter:
+        LIVE_BROKER__KILL_SWITCH_TOKEN=secret
+        LIVE_BROKER__KILL_SWITCH_HOST=0.0.0.0
+        LIVE_BROKER__KILL_SWITCH_PORT=8765
+        LIVE_BROKER__RECONCILIATION_TIMEOUT_SECONDS=30
+
+    Security (INFRA-04, D-07): Token is Optional[str] with default=None — never hardcoded.
+    """
+    model_config = SettingsConfigDict(extra="ignore")
+
+    kill_switch_token: Optional[str] = Field(
+        default=None,
+        description="Kill server auth token (INFRA-04: env only). Required in live mode.",
+    )
+    kill_switch_host: str = Field(default="0.0.0.0")
+    kill_switch_port: int = Field(default=8765)
+    reconciliation_timeout_seconds: int = Field(default=30)
+
+
 class Settings(BaseSettings):
     """Root settings. Constructed once at startup by load_settings().
 
@@ -200,6 +222,15 @@ class Settings(BaseSettings):
 
     # --- Nested observability settings (Phase 4: OBS-01, OBS-03) ---
     observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
+
+    # --- Nested live broker settings (Phase 5: RISK-03, D-01, D-06, D-07, D-08, D-14) ---
+    live_broker: LiveBrokerSettings = Field(default_factory=LiveBrokerSettings)
+
+    # --- Execution mode (Phase 5: D-01) ---
+    execution_mode: str = Field(
+        default="paper",
+        description="paper | live — selects broker at startup, no code change needed (D-01)",
+    )
 
     # --- Misc ---
     log_level: str = Field(default="INFO", description="Logging level (DEBUG, INFO, WARNING, ERROR)")
