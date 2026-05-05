@@ -105,10 +105,10 @@ Plans:
 **Plans**: 5 plans
 Plans:
 **Wave 1**
-- [ ] 05-01-PLAN.md — Wave 0 foundation: events.POSITION_RECONCILIATION, LiveBrokerSettings + EXECUTION_MODE, BrokerABC, PaperBroker retrofit, OrdersTable, aiohttp dep, RED test scaffolding (RISK-03)
-- [ ] 05-02-PLAN.md — Wave 1: AlpacaLiveBroker via alpaca-py with asyncio.to_thread, idempotency, reconciliation (RISK-03)
-- [ ] 05-03-PLAN.md — Wave 1: BinanceLiveBroker via ccxt.async_support with OrderNotFound idempotency, balance reconciliation (RISK-03)
-- [ ] 05-04-PLAN.md — Wave 1: KillServer (aiohttp, hmac.compare_digest) + Reconciler timeout wrapper (RISK-03)
+- [x] 05-01-PLAN.md — Wave 0 foundation: events.POSITION_RECONCILIATION, LiveBrokerSettings + EXECUTION_MODE, BrokerABC, PaperBroker retrofit, OrdersTable, aiohttp dep, RED test scaffolding (RISK-03)
+- [x] 05-02-PLAN.md — Wave 1: AlpacaLiveBroker via alpaca-py with asyncio.to_thread, idempotency, reconciliation (RISK-03)
+- [x] 05-03-PLAN.md — Wave 1: BinanceLiveBroker via ccxt.async_support with OrderNotFound idempotency, balance reconciliation (RISK-03)
+- [x] 05-04-PLAN.md — Wave 1: KillServer (aiohttp, hmac.compare_digest) + Reconciler timeout wrapper (RISK-03)
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 05-05-PLAN.md — Wave 2: TradingPipeline mode-aware integration + live-mode integration tests (RISK-03)
