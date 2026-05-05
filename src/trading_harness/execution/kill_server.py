@@ -60,6 +60,10 @@ class KillServer:
         return app
 
     async def _handle_kill(self, request: web.Request) -> web.Response:
+        # T-5-16: Reading the body triggers aiohttp's client_max_size enforcement.
+        # If body exceeds 1 KB, aiohttp raises HTTPRequestEntityTooLarge (413) here.
+        # Body content is intentionally discarded — /kill is a signal endpoint.
+        await request.read()
         provided = request.headers.get("X-Kill-Token", "")
         # T-5-02 / D-07: constant-time comparison; never use ==
         if not hmac.compare_digest(provided, self._token):
@@ -94,13 +98,11 @@ class KillServer:
         await site.start()
         # When port=0 is requested, capture the OS-assigned port for callers/tests
         if self._port == 0:
-            sockets = (
-                self._runner.sites[0]._server.sockets
-                if self._runner.sites
-                else []
-            )
-            if sockets:
-                self._port = sockets[0].getsockname()[1]
+            first_site = next(iter(self._runner.sites), None)
+            if first_site is not None and first_site._server is not None:
+                sockets = first_site._server.sockets or []
+                if sockets:
+                    self._port = sockets[0].getsockname()[1]
         # T-5-17: never log the token
         logger.info("kill_server_started", host=self._host, port=self._port)
 
