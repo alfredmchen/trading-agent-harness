@@ -111,7 +111,12 @@ class BinanceLiveBroker(BrokerABC):
         if signal.direction == "HOLD":
             return None
 
-        client_oid = f"harness-{signal.symbol}-{int(signal.timestamp.timestamp())}"
+        # CR-03: include direction and microsecond precision to prevent cross-side key collision
+        # when BUY and SELL for the same symbol occur within the same clock second.
+        client_oid = (
+            f"harness-{signal.symbol}-{signal.direction}-"
+            f"{int(signal.timestamp.timestamp() * 1_000_000)}"
+        )
 
         try:
             existing = await self._fetch_order_or_none(client_oid, signal.symbol)
