@@ -122,7 +122,11 @@ Plans:
   1. Two or more agents run concurrently — each produces independent decision cycles without blocking the other, confirmed by observing parallel log entries
   2. An agent publishes a signal or reasoning excerpt to the event bus and another agent receives it as a typed input in the same cycle — confirmed in a test run
   3. Each agent's reasoning trace is stored and queryable by agent ID — the user can retrieve only one agent's decision history without seeing another's
-**Plans**: TBD
+**Plans**: 3 plans
+Plans:
+- [ ] 06-01-PLAN.md — Wave 1: PeerSignalEvent + EventType.PEER_SIGNAL + AGENTS_CONFIG_PATH setting + DecisionLogger agent_id index + RED test scaffolds (AGENT-03 prerequisite)
+- [ ] 06-02-PLAN.md — Wave 2: AgentLoop extension — symbol filter + peer subscribe/self-exclude + peer publish + per-agent system_prompt + graph.py AgentState extensions (AGENT-03)
+- [ ] 06-03-PLAN.md — Wave 3: TradingPipeline._load_agent_loops + agents.toml example + end-to-end multi-agent integration tests + REQUIREMENTS.md update (AGENT-03)
 **UI hint**: no
 
 ## Progress
