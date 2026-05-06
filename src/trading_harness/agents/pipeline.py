@@ -129,6 +129,12 @@ class TradingPipeline:
 
         # Allow tests to inject a mock to avoid real LLM calls (D-06, AGENT-01)
         # T-03-22: Never log self._settings; LLMProvider loads API keys from env directly
+        # WR-01 LIMITATION: llm_provider_override only applies in single-agent fallback mode
+        # (when agents.toml is absent). In multi-agent mode, each agent constructs its own
+        # LLMProvider(settings=agent_settings_override) inside _load_agent_loops. Tests that
+        # need to intercept LLM calls in multi-agent mode must patch
+        # `trading_harness.agents.pipeline.LLMProvider` at the class level instead.
+        self._llm_provider_override = llm_provider_override  # stored for documentation purposes
         self.llm_provider = llm_provider_override or LLMProvider(settings=settings.agent)
 
         # DecisionLogger: no bus subscriptions — opened in start()
