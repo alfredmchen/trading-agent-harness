@@ -124,8 +124,8 @@ Plans:
   3. Each agent's reasoning trace is stored and queryable by agent ID — the user can retrieve only one agent's decision history without seeing another's
 **Plans**: 3 plans
 Plans:
-- [ ] 06-01-PLAN.md — Wave 1: PeerSignalEvent + EventType.PEER_SIGNAL + AGENTS_CONFIG_PATH setting + DecisionLogger agent_id index + RED test scaffolds (AGENT-03 prerequisite)
-- [ ] 06-02-PLAN.md — Wave 2: AgentLoop extension — symbol filter + peer subscribe/self-exclude + peer publish + per-agent system_prompt + graph.py AgentState extensions (AGENT-03)
+- [x] 06-01-PLAN.md — Wave 1: PeerSignalEvent + EventType.PEER_SIGNAL + AGENTS_CONFIG_PATH setting + DecisionLogger agent_id index + RED test scaffolds (AGENT-03 prerequisite)
+- [x] 06-02-PLAN.md — Wave 2: AgentLoop extension — symbol filter + peer subscribe/self-exclude + peer publish + per-agent system_prompt + graph.py AgentState extensions (AGENT-03)
 - [ ] 06-03-PLAN.md — Wave 3: TradingPipeline._load_agent_loops + agents.toml example + end-to-end multi-agent integration tests + REQUIREMENTS.md update (AGENT-03)
 **UI hint**: no
 
