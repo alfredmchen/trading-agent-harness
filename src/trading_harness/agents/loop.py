@@ -32,9 +32,10 @@ from trading_harness.core.events import IndicatorEvent, NewsEvent, PeerSignalEve
 from trading_harness.execution.paper_broker import PaperBroker
 from trading_harness.risk.engine import RiskEngine
 
+# WR-02: get_client is stable langfuse API; kept at module level for test-patchability.
+# CallbackHandler (langfuse.langchain submodule) is lazy-imported inside the guard only.
 # Phase 4: Langfuse v3 import path (Pitfall 1: NOT langfuse.callback — that's v2)
 from langfuse import get_client
-from langfuse.langchain import CallbackHandler
 
 logger = structlog.get_logger(__name__)
 
@@ -109,6 +110,7 @@ class AgentLoop:
         #   2. Both keys present (avoid SDK errors on first flush attempt)
         self._langfuse_active: bool = False
         if settings.observability.enabled and settings.observability.langfuse_public_key and settings.observability.langfuse_secret_key:
+            # WR-02: lazy import — only loaded when observability is active.
             from langfuse import Langfuse
             Langfuse(
                 public_key=settings.observability.langfuse_public_key,
@@ -195,6 +197,7 @@ class AgentLoop:
         # Phase 4: Inject per-cycle Langfuse handler (D-03, Pattern 2)
         invoke_config: dict = {}
         if self._langfuse_active:
+            from langfuse.langchain import CallbackHandler  # WR-02: lazy import — only when active
             invoke_config = {"callbacks": [CallbackHandler()]}
         try:
             final_state = await self._graph.ainvoke(initial_state, config=invoke_config)
