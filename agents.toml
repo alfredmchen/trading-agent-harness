@@ -1,0 +1,22 @@
+# agents.toml — Phase 6: Multi-Agent Coordination (AGENT-03, D-09).
+# Each [[agents]] entry defines one AgentLoop instance.
+# If this file is absent, TradingPipeline falls back to single-agent mode (D-11)
+# using the existing AgentSettings from .env.
+#
+# Loaded with tomllib at startup (Python 3.11+ stdlib). Binary mode required (Pitfall 1).
+
+[[agents]]
+id = "momentum-equity"
+provider = "anthropic"                # optional — defaults to "anthropic" if absent
+model = "claude-sonnet-4-6"
+symbols = ["AAPL", "TSLA"]
+system_prompt = "You are a momentum trader. Focus on price action and trend following. Return direction in {BUY, SELL, HOLD}."
+timeframe = "1m"                      # informational in Phase 6 — per-timeframe routing is deferred
+
+[[agents]]
+id = "sentiment-crypto"
+provider = "openai"
+model = "gpt-4o"
+symbols = ["BTC/USDT", "ETH/USDT"]
+system_prompt = "You are a sentiment analyst. Weight news and social signals heavily. Return direction in {BUY, SELL, HOLD}."
+timeframe = "15m"

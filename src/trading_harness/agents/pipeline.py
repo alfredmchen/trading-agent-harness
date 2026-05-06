@@ -1,4 +1,4 @@
-"""TradingPipeline — Phase 5 mode-aware composition (RISK-03, D-01).
+"""TradingPipeline — Phase 6 multi-agent composition (RISK-03, D-01, AGENT-03).
 
 Construction order mirrors DataPipeline pattern: all subscribers register at
 construction time, BEFORE start() / bus.start() (Pitfall 5).
@@ -7,13 +7,16 @@ Security (T-03-22): self._settings is never logged; only booleans (run_adapters)
 
 Lifecycle (T-03-23):
     pipeline = TradingPipeline(bus=bus, clock=clock, settings=settings)
-    await pipeline.start()       # live: orders_table → kill_server task → reconcile → agent_loop → data_pipeline
+    await pipeline.start()       # live: orders_table → kill_server task → reconcile → agent_loops → data_pipeline
     # ... trading session ...
-    await pipeline.stop()        # data_pipeline → agent_loop → kill_server → brokers → orders_table
+    await pipeline.stop()        # data_pipeline → agent_loops (reversed) → kill_server → brokers → orders_table
 """
 from __future__ import annotations
 
 import asyncio
+import tomllib  # Python 3.11+ stdlib; binary-mode load required (Pitfall 1)
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Optional
 
 import structlog
@@ -131,21 +134,123 @@ class TradingPipeline:
         # DecisionLogger: no bus subscriptions — opened in start()
         self.decision_logger = DecisionLogger(db_path=settings.agent.reasoning_db)
 
-        # AgentLoop subscribes to IndicatorEvent and NewsEvent at construction (Pitfall 5)
-        # quality_monitor from DataPipeline gates on halted_symbols (D-13 / CR-03-17)
-        self.agent_loop = AgentLoop(
-            bus=bus,
-            clock=clock,
-            settings=settings,
-            llm_provider=self.llm_provider,
-            risk_engine=self.risk_engine,
-            paper_broker=self.paper_broker,  # BrokerABC in both modes
-            decision_logger=self.decision_logger,
-            quality_monitor=self.data_pipeline.quality_monitor,
+        # Phase 6: multi-agent dispatch (D-09, D-10, D-11). Falls back to single-agent
+        # if agents.toml is absent. ALL AgentLoops constructed here BEFORE bus.start
+        # (Pitfall 5 — subscribers must register at __init__ time).
+        self._agent_loops: list[AgentLoop] = self._load_agent_loops()
+
+        # Backward-compat alias: existing tests reference pipeline.agent_loop.
+        self.agent_loop = self._agent_loops[0] if self._agent_loops else None
+
+    def _load_agent_loops(self) -> list[AgentLoop]:
+        """Load agent configs from agents.toml and construct AgentLoop instances.
+
+        D-11: If agents.toml does not exist, falls back to single-agent mode using the
+        existing AgentSettings — all Phase 3/5 behavior preserved unchanged.
+
+        Pitfall 1: tomllib.load REQUIRES binary file mode ('rb').
+        Pitfall 5: each AgentLoop registers @bus.subscribe(...) at __init__ — all
+          loops must be constructed BEFORE bus.start (which happens in data_pipeline.start).
+        Pitfall 7: required fields (id, model, symbols) are validated at startup with
+          a clear error, not at first decision cycle.
+
+        Security (T-06-06): agents_config_path is resolved and rejected if it points
+        outside the project root (path-traversal mitigation).
+
+        Returns:
+            list[AgentLoop] with at least one entry. Single-element list = single-agent fallback.
+        """
+        # T-06-06: validate agents_config_path is inside cwd before opening
+        cfg_path_str = self._settings.agents_config_path
+        resolved = Path(cfg_path_str).resolve()
+        project_root = Path.cwd().resolve()
+        if not resolved.is_relative_to(project_root):
+            raise ValueError(
+                f"agents_config_path {cfg_path_str!r} resolves outside project root "
+                f"{project_root} (T-06-06 path traversal mitigation)"
+            )
+
+        if not resolved.exists():
+            # D-11: backward-compat single-agent fallback using existing AgentSettings
+            logger.info("agents_toml_absent_single_agent_fallback", path=cfg_path_str)
+            return [AgentLoop(
+                bus=self._bus,
+                clock=self._clock,
+                settings=self._settings,
+                llm_provider=self.llm_provider,
+                risk_engine=self.risk_engine,
+                paper_broker=self.paper_broker,
+                decision_logger=self.decision_logger,
+                quality_monitor=self.data_pipeline.quality_monitor,
+            )]
+
+        # Multi-agent path: load + validate + construct
+        with open(resolved, "rb") as f:   # Pitfall 1: binary mode mandatory
+            config = tomllib.load(f)
+
+        agent_entries = config.get("agents", [])
+        if not agent_entries:
+            raise ValueError(
+                f"agents.toml at {cfg_path_str!r} found but contains no [[agents]] entries"
+            )
+
+        # Pitfall 7: validate required fields BEFORE constructing anything
+        for idx, agent_cfg in enumerate(agent_entries):
+            for required_key in ("id", "model", "symbols"):
+                if required_key not in agent_cfg:
+                    raise ValueError(
+                        f"agents.toml entry [{idx}] missing required field "
+                        f"{required_key!r}: {agent_cfg}"
+                    )
+
+        # Reject duplicate IDs (T-06-17 spoofing/confusion mitigation)
+        ids = [e["id"] for e in agent_entries]
+        if len(ids) != len(set(ids)):
+            duplicates = [i for i in ids if ids.count(i) > 1]
+            raise ValueError(
+                f"agents.toml contains duplicate agent IDs: {sorted(set(duplicates))}"
+            )
+
+        loops: list[AgentLoop] = []
+        for agent_cfg in agent_entries:
+            # Per-agent LLMProvider — different model per agent (D-05).
+            # SimpleNamespace lets us pass overrides without constructing a full AgentSettings.
+            provider_name = agent_cfg.get("provider", "anthropic")
+            agent_settings_override = SimpleNamespace(
+                llm_provider=provider_name,
+                llm_model=agent_cfg["model"],
+                context_bars=self._settings.agent.context_bars,
+                reasoning_db=self._settings.agent.reasoning_db,
+            )
+            per_agent_llm = LLMProvider(settings=agent_settings_override)
+
+            # Per-agent DecisionLogger (Pitfall 5: aiosqlite is not safe across shared connections)
+            per_agent_logger = DecisionLogger(db_path=self._settings.agent.reasoning_db)
+
+            loops.append(AgentLoop(
+                bus=self._bus,
+                clock=self._clock,
+                settings=self._settings,
+                llm_provider=per_agent_llm,
+                risk_engine=self.risk_engine,
+                paper_broker=self.paper_broker,
+                decision_logger=per_agent_logger,
+                quality_monitor=self.data_pipeline.quality_monitor,
+                agent_id=agent_cfg["id"],
+                symbols=set(agent_cfg["symbols"]),
+                system_prompt=agent_cfg.get("system_prompt"),
+            ))
+
+        logger.info(
+            "agents_toml_loaded",
+            path=cfg_path_str,
+            agent_count=len(loops),
+            agent_ids=ids,
         )
+        return loops
 
     async def start(self, *, run_adapters: bool = True) -> None:
-        """Start the pipeline. Live mode: orders_table → kill_server task → reconcile → agent_loop → data_pipeline."""
+        """Start the pipeline. Live mode: orders_table → kill_server task → reconcile → agent_loops → data_pipeline."""
         # Live-mode startup steps run BEFORE the agent loop opens
         if self._orders_table is not None:
             await self._orders_table.start()
@@ -159,8 +264,9 @@ class TradingPipeline:
             # D-14: blocking reconciliation before any signal is processed
             await self._reconciler.run()
 
-        # Common (paper + live)
-        await self.agent_loop.start()
+        # Common (paper + live): Phase 6 — start all agent loops (populated by _load_agent_loops)
+        for loop in self._agent_loops:
+            await loop.start()
         await self.data_pipeline.start(run_adapters=run_adapters)
         logger.info(
             "trading_pipeline_started",
@@ -168,13 +274,15 @@ class TradingPipeline:
             execution_mode=self._settings.execution_mode,
             kill_server_active=self._kill_server is not None,
             broker_count=2 if self._settings.execution_mode == "live" else 1,
+            agent_count=len(self._agent_loops),
         )
 
     async def stop(self) -> None:
         """Stop in reverse construction order."""
-        # Common
+        # Common: Phase 6 — stop agent loops in reverse construction order
         await self.data_pipeline.stop()
-        await self.agent_loop.stop()
+        for loop in reversed(self._agent_loops):
+            await loop.stop()
 
         # Live-mode teardown: cancel task FIRST to stop any pending start() iteration,
         # then call stop() to clean up the aiohttp runner (WR-03).
