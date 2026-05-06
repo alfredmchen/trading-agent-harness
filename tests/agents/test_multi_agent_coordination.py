@@ -1,0 +1,271 @@
+"""Tests for multi-agent coordination — PeerSignalEvent validation and inter-agent behavior.
+
+TDD RED phase: PeerSignalEvent unit tests (Tasks 1-6) pass immediately.
+Plan 02/03 stubs (Tests 7-10) are skipped and will be unskipped in their respective plans.
+
+Phase 6: AGENT-03 — multiple agents sharing signals and reasoning via the event bus.
+"""
+import asyncio
+from datetime import datetime, timezone
+from types import SimpleNamespace
+from typing import Optional
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+from pydantic import ValidationError
+
+from trading_harness.core.events import (
+    EventType,
+    FillEvent,
+    IndicatorEvent,
+    NewsEvent,
+    PeerSignalEvent,
+    TradeSignal,
+)
+
+
+# ---------------------------------------------------------------------------
+# Helpers (copied from test_agent_loop.py, extended for multi-agent)
+# ---------------------------------------------------------------------------
+
+def _make_indicator(symbol="BTC/USDT", offset_minutes=0):
+    return IndicatorEvent(
+        timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        symbol=symbol,
+        interval="1m",
+        source="test",
+        bar_start_time=datetime(2024, 1, 1, 0, offset_minutes, 0, tzinfo=timezone.utc),
+        values={"sma": 42000.0, "rsi": 55.0, "vwap": 41900.0},
+    )
+
+
+def _make_news(symbol="BTC/USDT", headline="Test news"):
+    return NewsEvent(
+        timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        symbol=symbol,
+        headline=headline,
+        published_at=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        source="test",
+    )
+
+
+def _make_trade_signal(direction="BUY", size=0.1, symbol="BTC/USDT"):
+    return TradeSignal(
+        timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        symbol=symbol,
+        direction=direction,
+        size=size,
+        rationale="test rationale",
+        confidence=0.75,
+        agent_id="test-agent",
+    )
+
+
+def _make_fill(symbol="BTC/USDT"):
+    return FillEvent(
+        timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        symbol=symbol,
+        direction="BUY",
+        quantity=10.0,
+        fill_price=42100.0,
+    )
+
+
+def _make_settings(context_bars=3, observability_enabled=False):
+    """Create minimal settings-like object for AgentLoop.
+
+    observability_enabled=False by default to avoid Langfuse init in existing tests.
+    """
+    return SimpleNamespace(
+        agent=SimpleNamespace(
+            context_bars=context_bars,
+            reasoning_db=":memory:",
+        ),
+        observability=SimpleNamespace(
+            enabled=observability_enabled,
+            langfuse_public_key=None,
+            langfuse_secret_key=None,
+            langfuse_host="https://cloud.langfuse.com",
+        ),
+    )
+
+
+def _make_peer_signal(agent_id="agent-A", symbol="AAPL", direction="BUY",
+                      confidence=0.8, rationale="Momentum breakout"):
+    return PeerSignalEvent(
+        timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        agent_id=agent_id, symbol=symbol, direction=direction,
+        confidence=confidence, rationale=rationale,
+    )
+
+
+async def _build_agent_loop(
+    bus,
+    sim_clock,
+    settings=None,
+    mock_llm=None,
+    mock_risk=None,
+    mock_broker=None,
+    mock_logger=None,
+    quality_monitor=None,
+    agent_id="test-agent",
+    symbols=None,          # Plan 02 surface — used when unskipping AgentLoop tests
+    system_prompt=None,    # Plan 02 surface — used when unskipping AgentLoop tests
+):
+    """Helper to construct AgentLoop with mocked dependencies."""
+    from trading_harness.agents.loop import AgentLoop
+    from trading_harness.agents.llm_provider import LLMProvider
+    from trading_harness.risk.engine import RiskEngine
+    from trading_harness.execution.paper_broker import PaperBroker
+    from trading_harness.agents.logger import DecisionLogger
+
+    if settings is None:
+        settings = _make_settings()
+    if mock_llm is None:
+        mock_llm = MagicMock(spec=LLMProvider)
+        mock_llm.invoke = AsyncMock(return_value=_make_trade_signal())
+    if mock_risk is None:
+        mock_risk = MagicMock(spec=RiskEngine)
+        mock_risk.check = MagicMock(return_value=None)
+    if mock_broker is None:
+        mock_broker = MagicMock(spec=PaperBroker)
+        mock_broker.get_portfolio_state = MagicMock(return_value=MagicMock())
+        mock_broker.get_latest_price = MagicMock(return_value=42000.0)
+        mock_broker.fill = AsyncMock(return_value=_make_fill())
+    if mock_logger is None:
+        mock_logger = MagicMock(spec=DecisionLogger)
+        mock_logger.start = AsyncMock()
+        mock_logger.stop = AsyncMock()
+        mock_logger.write = AsyncMock()
+
+    kwargs = dict(
+        bus=bus,
+        clock=sim_clock,
+        settings=settings,
+        llm_provider=mock_llm,
+        risk_engine=mock_risk,
+        paper_broker=mock_broker,
+        decision_logger=mock_logger,
+        quality_monitor=quality_monitor,
+        agent_id=agent_id,
+    )
+    # Plan 02 surface: pass through if provided
+    if symbols is not None:
+        kwargs["symbols"] = symbols
+    if system_prompt is not None:
+        kwargs["system_prompt"] = system_prompt
+
+    loop = AgentLoop(**kwargs)
+    return loop, mock_logger
+
+
+# ---------------------------------------------------------------------------
+# PeerSignalEvent unit tests (Tests 1-6) — active, all GREEN after events.py edit
+# ---------------------------------------------------------------------------
+
+def test_peer_signal_event_constructs():
+    """PeerSignalEvent with all required fields constructs and has correct event_type."""
+    ev = _make_peer_signal()
+    assert ev.event_type == EventType.PEER_SIGNAL
+    assert ev.agent_id == "agent-A"
+    assert ev.symbol == "AAPL"
+    assert ev.direction == "BUY"
+    assert ev.confidence == pytest.approx(0.8)
+    assert ev.rationale == "Momentum breakout"
+
+
+def test_peer_signal_event_is_frozen():
+    """PeerSignalEvent inherits frozen=True from Event base — mutation raises ValidationError."""
+    ev = _make_peer_signal()
+    with pytest.raises(ValidationError):
+        ev.agent_id = "other"  # frozen=True from Event base
+
+
+def test_peer_signal_event_rejects_empty_agent_id():
+    """PeerSignalEvent rejects agent_id='' due to min_length=1."""
+    with pytest.raises(ValidationError):
+        PeerSignalEvent(
+            timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            agent_id="",
+            symbol="AAPL",
+            direction="BUY",
+            rationale="some rationale",
+        )
+
+
+def test_peer_signal_event_rejects_empty_rationale():
+    """PeerSignalEvent rejects rationale='' due to min_length=1."""
+    with pytest.raises(ValidationError):
+        PeerSignalEvent(
+            timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            agent_id="agent-A",
+            symbol="AAPL",
+            direction="BUY",
+            rationale="",
+        )
+
+
+def test_peer_signal_event_clamps_confidence():
+    """PeerSignalEvent rejects confidence outside [0.0, 1.0]."""
+    with pytest.raises(ValidationError):
+        PeerSignalEvent(
+            timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            agent_id="agent-A",
+            symbol="AAPL",
+            direction="BUY",
+            rationale="rationale",
+            confidence=1.5,
+        )
+    with pytest.raises(ValidationError):
+        PeerSignalEvent(
+            timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            agent_id="agent-A",
+            symbol="AAPL",
+            direction="BUY",
+            rationale="rationale",
+            confidence=-0.1,
+        )
+
+
+def test_peer_signal_event_direction_literal():
+    """PeerSignalEvent rejects direction values outside Literal['BUY', 'SELL', 'HOLD']."""
+    with pytest.raises(ValidationError):
+        PeerSignalEvent(
+            timestamp=datetime(2024, 1, 1, tzinfo=timezone.utc),
+            agent_id="agent-A",
+            symbol="AAPL",
+            direction="MAYBE",
+            rationale="rationale",
+        )
+
+
+# ---------------------------------------------------------------------------
+# Plan 02 stubs (Tests 7-9) — skipped; Plan 02 will unskip and implement
+# ---------------------------------------------------------------------------
+
+@pytest.mark.skip(reason="Implemented in 06-02-PLAN — AgentLoop extension")
+async def test_peer_signal_received_by_other_agent_not_self(bus, sim_clock):
+    """Peer signal from agent-A is received by agent-B but not by agent-A itself (self-exclusion)."""
+    pass
+
+
+@pytest.mark.skip(reason="Implemented in 06-02-PLAN — AgentLoop extension")
+async def test_two_agent_loops_run_independently(bus, sim_clock):
+    """Two AgentLoop instances with different agent_ids process events independently."""
+    pass
+
+
+@pytest.mark.skip(reason="Implemented in 06-02-PLAN — AgentLoop extension")
+async def test_peer_context_in_prompt(bus, sim_clock):
+    """PeerSignalEvent context is injected into the next LLM prompt for the receiving agent."""
+    pass
+
+
+# ---------------------------------------------------------------------------
+# Plan 03 stub (Test 10) — skipped; Plan 03 will unskip and implement
+# ---------------------------------------------------------------------------
+
+@pytest.mark.skip(reason="Implemented in 06-03-PLAN — TradingPipeline composition")
+async def test_decision_rows_queryable_by_agent_id(tmp_path):
+    """Decision rows can be filtered by agent_id using the idx_decisions_agent_id index."""
+    pass

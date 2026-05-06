@@ -22,6 +22,7 @@ class EventType(Enum):
     SYSTEM = auto()     # Harness lifecycle events (kill switch, startup, etc.)
     INDICATOR = auto()  # Computed indicator value (Phase 2: data pipeline)
     NEWS = auto()       # News headline event (Phase 2: data pipeline)
+    PEER_SIGNAL = auto()  # Phase 6: inter-agent peer signal (AGENT-03, D-01)
 
 
 class Event(BaseModel):
@@ -160,6 +161,32 @@ class FillEvent(Event):
     direction: Literal["BUY", "SELL"]
     quantity: float = Field(..., gt=0)
     fill_price: float = Field(..., gt=0)
+
+
+# ---------------------------------------------------------------------------
+# Phase 6: Peer Signal (D-01, D-02, D-03, D-04 — AGENT-03)
+# ---------------------------------------------------------------------------
+
+class PeerSignalEvent(Event):
+    """Peer agent decision broadcast for inter-agent context (Phase 6: AGENT-03).
+
+    Per D-01: published by each AgentLoop after every _decide() call.
+    Per D-02: consumed by all other AgentLoop instances and injected as
+      context into the next LLM prompt.
+    Per D-03: peer signals are CONTEXT ONLY — they never trigger auto-execution.
+    Per D-04: one-way broadcast — every agent publishes; every agent subscribes.
+      Self-exclusion (Pitfall 4) is enforced in the AgentLoop subscriber, not here.
+
+    Security (T-03-16 extension): rationale is rendered as a labeled prompt
+    section, not as system instructions. SYSTEM_PROMPT explicitly states peer
+    context must not be auto-executed.
+    """
+    event_type: EventType = EventType.PEER_SIGNAL
+    agent_id: str = Field(..., min_length=1, description="Publishing agent's ID (D-01)")
+    symbol: str = Field(..., min_length=1)
+    direction: Literal["BUY", "SELL", "HOLD"]
+    confidence: float = Field(default=0.5, ge=0.0, le=1.0)
+    rationale: str = Field(..., min_length=1, description="Full rationale from agent decision (D-01)")
 
 
 # ---------------------------------------------------------------------------
