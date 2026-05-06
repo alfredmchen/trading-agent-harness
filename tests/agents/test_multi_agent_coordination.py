@@ -243,16 +243,42 @@ def test_peer_signal_event_direction_literal():
 # Plan 02 stubs (Tests 7-9) — skipped; Plan 02 will unskip and implement
 # ---------------------------------------------------------------------------
 
-@pytest.mark.skip(reason="Implemented in 06-02-PLAN Task 2 — AgentLoop extension")
 async def test_peer_signal_received_by_other_agent_not_self(bus, sim_clock):
-    """Peer signal from agent-A is received by agent-B but not by agent-A itself (self-exclusion)."""
-    pass
+    """Agent B receives Agent A's PeerSignalEvent; Agent A does not receive its own (D-04, Pitfall 4)."""
+    loop_a, _ = await _build_agent_loop(bus, sim_clock, agent_id="agent-A")
+    loop_b, _ = await _build_agent_loop(bus, sim_clock, agent_id="agent-B")
+
+    await loop_a.start()
+    await loop_b.start()
+    await bus.start()
+
+    await bus.publish(_make_peer_signal(agent_id="agent-A", symbol="AAPL"))
+    await asyncio.sleep(0.1)
+
+    assert len(loop_a._peer_signal_buffer) == 0, "Agent A must NOT receive its own signal"
+    assert len(loop_b._peer_signal_buffer) == 1, "Agent B must receive Agent A's signal"
+    assert loop_b._peer_signal_buffer[0].agent_id == "agent-A"
 
 
-@pytest.mark.skip(reason="Implemented in 06-02-PLAN Task 2 — AgentLoop extension")
 async def test_two_agent_loops_run_independently(bus, sim_clock):
-    """Two AgentLoop instances with different agent_ids process events independently."""
-    pass
+    """Two AgentLoops with disjoint symbol sets process only their own symbols (D-05)."""
+    loop_a, logger_a = await _build_agent_loop(bus, sim_clock, agent_id="agent-A", symbols={"AAPL"})
+    loop_b, logger_b = await _build_agent_loop(bus, sim_clock, agent_id="agent-B", symbols={"BTC/USDT"})
+
+    await loop_a.start()
+    await loop_b.start()
+    await bus.start()
+
+    await bus.publish(_make_indicator(symbol="AAPL"))
+    await bus.publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.2)
+
+    logger_a.write.assert_called_once()
+    logger_b.write.assert_called_once()
+    row_a = logger_a.write.call_args[0][0]
+    row_b = logger_b.write.call_args[0][0]
+    assert row_a.symbol == "AAPL" and row_a.agent_id == "agent-A"
+    assert row_b.symbol == "BTC/USDT" and row_b.agent_id == "agent-B"
 
 
 async def test_peer_context_in_prompt(bus, sim_clock):
@@ -366,6 +392,110 @@ async def test_module_level_system_prompt_not_mutated(bus, sim_clock):
     await asyncio.sleep(0.1)
 
     assert snapshot_module.SYSTEM_PROMPT == original, "module-level SYSTEM_PROMPT was mutated"
+
+
+async def test_symbol_filter_skips_unowned_symbol(bus, sim_clock):
+    """AgentLoop ignores IndicatorEvent for symbols not in its configured set (D-05)."""
+    loop, mock_logger = await _build_agent_loop(bus, sim_clock, symbols={"AAPL"})
+    await loop.start()
+    await bus.start()
+
+    await bus.publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.1)
+
+    mock_logger.write.assert_not_called()
+
+
+async def test_empty_symbol_set_accepts_all_symbols(bus, sim_clock):
+    """Backward compatibility (D-11): when symbols is None, accept all symbols."""
+    loop, mock_logger = await _build_agent_loop(bus, sim_clock, symbols=None)
+    await loop.start()
+    await bus.start()
+
+    await bus.publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.1)
+
+    mock_logger.write.assert_called_once()
+
+
+async def test_peer_signal_published_after_decide(bus, sim_clock):
+    """AgentLoop publishes PeerSignalEvent after every successful _decide (D-01)."""
+    received = []
+
+    @bus.subscribe(PeerSignalEvent)
+    async def _sniffer(event: PeerSignalEvent) -> None:
+        received.append(event)
+
+    loop, _ = await _build_agent_loop(bus, sim_clock, agent_id="agent-X")
+    await loop.start()
+    await bus.start()
+
+    await bus.publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.2)
+
+    assert len(received) == 1
+    assert received[0].agent_id == "agent-X"
+    assert received[0].symbol == "BTC/USDT"
+    assert received[0].direction == "BUY"
+    assert received[0].rationale == "test rationale"
+
+
+async def test_peer_signal_publish_failure_does_not_block_decision_log(bus, sim_clock):
+    """A PeerSignalEvent publish failure must NOT prevent DecisionRow logging (resilience invariant)."""
+    loop, mock_logger = await _build_agent_loop(bus, sim_clock, agent_id="agent-Y")
+
+    # Wrap bus.publish so PeerSignalEvent publish raises, others succeed
+    original_publish = bus.publish
+    async def selective_publish(event):
+        if isinstance(event, PeerSignalEvent):
+            raise RuntimeError("simulated publish failure")
+        await original_publish(event)
+    bus.publish = selective_publish  # type: ignore
+
+    await loop.start()
+    await bus.start()
+    await original_publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.2)
+
+    # DecisionRow must still be logged despite peer publish failure
+    mock_logger.write.assert_called_once()
+
+
+async def test_peer_buffer_cleared_at_start_of_decide(bus, sim_clock):
+    """Peer buffer snapshot + clear at start of _decide (Pitfall 6 bounded buffer)."""
+    loop, _ = await _build_agent_loop(bus, sim_clock, agent_id="agent-Z")
+    # Pre-populate buffer
+    loop._peer_signal_buffer = [
+        _make_peer_signal(agent_id="other", symbol="X", rationale="r1"),
+        _make_peer_signal(agent_id="other", symbol="X", rationale="r2"),
+    ]
+    await loop.start()
+    await bus.start()
+    await bus.publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.2)
+
+    assert len(loop._peer_signal_buffer) == 0, "Buffer must be cleared after _decide"
+
+
+async def test_hold_signal_still_publishes_peer_event(bus, sim_clock):
+    """HOLD signal still triggers peer broadcast (peer-share is decision-scoped, not fill-scoped)."""
+    from trading_harness.agents.llm_provider import LLMProvider
+    mock_llm = MagicMock(spec=LLMProvider)
+    mock_llm.invoke = AsyncMock(return_value=_make_trade_signal(direction="HOLD", size=0.0))
+
+    received = []
+    @bus.subscribe(PeerSignalEvent)
+    async def _sniffer(event: PeerSignalEvent) -> None:
+        received.append(event)
+
+    loop, _ = await _build_agent_loop(bus, sim_clock, mock_llm=mock_llm, agent_id="agent-H")
+    await loop.start()
+    await bus.start()
+    await bus.publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.2)
+
+    assert len(received) == 1
+    assert received[0].direction == "HOLD"
 
 
 # ---------------------------------------------------------------------------

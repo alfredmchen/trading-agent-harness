@@ -28,7 +28,7 @@ from trading_harness.agents.logger import DecisionLogger, DecisionRow
 from trading_harness.agents.snapshot import build_snapshot
 from trading_harness.core.bus import EventBus
 from trading_harness.core.clock import Clock
-from trading_harness.core.events import IndicatorEvent, NewsEvent
+from trading_harness.core.events import IndicatorEvent, NewsEvent, PeerSignalEvent
 from trading_harness.execution.paper_broker import PaperBroker
 from trading_harness.risk.engine import RiskEngine
 
@@ -67,6 +67,8 @@ class AgentLoop:
         decision_logger: DecisionLogger,
         quality_monitor=None,
         agent_id: str = AGENT_ID_DEFAULT,
+        symbols: set[str] | None = None,
+        system_prompt: str | None = None,
     ) -> None:
         self._bus = bus
         self._clock = clock
@@ -74,6 +76,12 @@ class AgentLoop:
         self._logger_db = decision_logger
         self._quality_monitor = quality_monitor
         self._agent_id = agent_id
+        # Phase 6: per-agent symbol filter (D-05). Empty set = accept all (D-11 backward compat).
+        self._symbols: set[str] = symbols or set()
+        # Phase 6: per-agent system prompt override (D-05). None = use module SYSTEM_PROMPT (Pitfall 3).
+        self._system_prompt: str | None = system_prompt
+        # Phase 6: rolling buffer of received peer signals from OTHER agents (D-02, Pitfall 6 bounded).
+        self._peer_signal_buffer: list[PeerSignalEvent] = []
 
         ctx = settings.agent.context_bars
         self._indicator_buffer: DefaultDict[str, deque] = defaultdict(
@@ -91,6 +99,7 @@ class AgentLoop:
             bus=bus,
             clock=clock,
             agent_id=agent_id,
+            system_prompt=self._system_prompt,  # Phase 6: per-agent override (Pitfall 3)
         )
 
         # Phase 4: Initialize Langfuse singleton once (D-03). Tracking gates on:
@@ -122,6 +131,13 @@ class AgentLoop:
         async def _on_news_subscriber(event: NewsEvent) -> None:
             self._news_buffer[event.symbol].append(event)
 
+        # Phase 6: subscribe to peer signals (Pitfall 5: at __init__, before bus.start).
+        # D-04 self-exclusion: ignore own broadcasts (Pitfall 4).
+        @bus.subscribe(PeerSignalEvent)
+        async def _on_peer_signal_subscriber(event: PeerSignalEvent) -> None:
+            if event.agent_id != self._agent_id:
+                self._peer_signal_buffer.append(event)
+
     async def start(self) -> None:
         """Open DecisionLogger SQLite connection (idempotent — safe to await before bus.start)."""
         await self._logger_db.start()
@@ -133,7 +149,11 @@ class AgentLoop:
             get_client().shutdown()
 
     async def _on_indicator(self, event: IndicatorEvent) -> None:
-        """Handle IndicatorEvent: gate on halted symbols, buffer, then decide."""
+        """Handle IndicatorEvent: gate on symbol filter, halted symbols, buffer, then decide."""
+        # Phase 6: symbol filter — skip symbols not configured for this agent (D-05).
+        # Empty self._symbols means accept all (D-11 backward compat).
+        if self._symbols and event.symbol not in self._symbols:
+            return
         if self._quality_monitor and event.symbol in self._quality_monitor.halted_symbols:
             return
         self._indicator_buffer[event.symbol].append(event)
@@ -142,7 +162,15 @@ class AgentLoop:
     async def _decide(self, symbol: str) -> None:
         """Run one full decision cycle for the given symbol.
 
-        Builds snapshot → invokes graph → writes DecisionRow.
+        Builds snapshot → snapshots+clears peer buffer → invokes graph → publishes
+        PeerSignalEvent (D-01, D-04) → writes DecisionRow.
+
+        Phase 6 invariants:
+        - Peer buffer snapshot+clear BEFORE graph.ainvoke (Pitfall 6 bounded buffer).
+        - PeerSignalEvent publish in its own try/except so failure does NOT prevent
+          DecisionRow logging.
+        - Self-exclusion is enforced by the subscriber (Pitfall 4); buffer never contains own signals.
+
         Exception isolation: any graph.ainvoke error is caught here; bus consumer survives.
         """
         snapshot = build_snapshot(
@@ -151,9 +179,16 @@ class AgentLoop:
             news_buffer=self._news_buffer[symbol],
             context_bars_target=self._settings.agent.context_bars,
         )
+
+        # Phase 6 (Pitfall 6): snapshot peer buffer and clear at start of cycle.
+        # Signals received DURING this cycle will be injected in the NEXT cycle.
+        peer_signals_snapshot = list(self._peer_signal_buffer)
+        self._peer_signal_buffer.clear()
+
         initial_state: AgentState = {
             "symbol": symbol,
             "snapshot": snapshot,
+            "peer_signals": peer_signals_snapshot,  # Phase 6 (D-02)
         }
         # Phase 4: Inject per-cycle Langfuse handler (D-03, Pattern 2)
         invoke_config: dict = {}
@@ -181,6 +216,20 @@ class AgentLoop:
         signal = final_state.get("trade_signal")
         if signal is None:
             return
+
+        # Phase 6 (D-01, D-04): publish PeerSignalEvent so OTHER agents receive
+        # this decision as context. Wrapped in its own try/except so a publish
+        # failure does NOT prevent DecisionRow logging below.
+        try:
+            await self._bus.publish(PeerSignalEvent(
+                agent_id=self._agent_id,
+                symbol=symbol,
+                direction=signal.direction,
+                confidence=signal.confidence,
+                rationale=signal.rationale,
+            ))
+        except Exception:
+            logger.error("peer_signal_publish_failed", symbol=symbol, exc_info=True)
 
         row = DecisionRow(
             ts=self._clock.now(),
