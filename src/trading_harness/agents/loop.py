@@ -184,10 +184,13 @@ class AgentLoop:
             context_bars_target=self._settings.agent.context_bars,
         )
 
-        # Phase 6 (Pitfall 6): snapshot peer buffer and clear at start of cycle.
-        # Signals received DURING this cycle will be injected in the NEXT cycle.
-        peer_signals_snapshot = list(self._peer_signal_buffer)
-        self._peer_signal_buffer.clear()
+        # Phase 6 (Pitfall 6): atomic swap — replaces buffer in a single assignment so any
+        # PeerSignalEvent appended between a two-step snapshot+clear cannot be silently dropped.
+        # WR-04: snapshot-then-clear replaced with atomic swap.
+        peer_signals_snapshot, self._peer_signal_buffer = (
+            list(self._peer_signal_buffer),
+            deque(maxlen=PEER_BUFFER_MAX),
+        )
 
         initial_state: AgentState = {
             "symbol": symbol,
