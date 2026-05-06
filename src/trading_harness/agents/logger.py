@@ -50,6 +50,9 @@ CREATE_TS_INDEX_SQL = (
 CREATE_SYMBOL_INDEX_SQL = (
     "CREATE INDEX IF NOT EXISTS idx_decisions_symbol ON decisions(symbol)"
 )
+CREATE_AGENT_ID_INDEX_SQL = (
+    "CREATE INDEX IF NOT EXISTS idx_decisions_agent_id ON decisions(agent_id)"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -128,6 +131,7 @@ class DecisionLogger:
         await self._conn.execute(CREATE_TABLE_SQL)
         await self._conn.execute(CREATE_TS_INDEX_SQL)
         await self._conn.execute(CREATE_SYMBOL_INDEX_SQL)
+        await self._conn.execute(CREATE_AGENT_ID_INDEX_SQL)
         await self._conn.commit()
         logger.info("decision_logger_started", db_path=self._db_path_str)
 

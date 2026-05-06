@@ -248,6 +248,20 @@ class Settings(BaseSettings):
         description="paper | live — selects broker at startup, no code change needed (D-01)",
     )
 
+    # --- Multi-agent config (Phase 6: AGENT-03, D-09, D-10, D-11) ---
+    # Path to agents TOML config file. If absent, TradingPipeline falls back
+    # to single-agent mode from existing AgentSettings (D-11).
+    # Set AGENTS_CONFIG_PATH in .env to override.
+    # Flat field — no nested delimiter; env var name is AGENTS_CONFIG_PATH.
+    agents_config_path: str = Field(
+        default="agents.toml",
+        description=(
+            "agents_config_path: Path to agents TOML config file. If absent, harness falls back to "
+            "single-agent mode from existing AgentSettings (D-11). "
+            "Set AGENTS_CONFIG_PATH in .env to override."
+        ),
+    )
+
     # --- Misc ---
     log_level: str = Field(default="INFO", description="Logging level (DEBUG, INFO, WARNING, ERROR)")
 
