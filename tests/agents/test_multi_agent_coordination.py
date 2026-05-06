@@ -1,7 +1,8 @@
 """Tests for multi-agent coordination — PeerSignalEvent validation and inter-agent behavior.
 
-TDD RED phase: PeerSignalEvent unit tests (Tasks 1-6) pass immediately.
-Plan 02/03 stubs (Tests 7-10) are skipped and will be unskipped in their respective plans.
+Tests 1-6: PeerSignalEvent unit tests — validate event schema and field constraints.
+Tests 7-9: Multi-agent integration tests — verify self-exclusion, symbol filtering, and peer context.
+Test 10: Decision rows queryable by agent_id (AGENT-03 success criterion 3).
 
 Phase 6: AGENT-03 — multiple agents sharing signals and reasoning via the event bus.
 """
@@ -240,7 +241,7 @@ def test_peer_signal_event_direction_literal():
 
 
 # ---------------------------------------------------------------------------
-# Plan 02 stubs (Tests 7-9) — skipped; Plan 02 will unskip and implement
+# Multi-agent integration tests (Tests 7-9) — active, fully implemented
 # ---------------------------------------------------------------------------
 
 async def test_peer_signal_received_by_other_agent_not_self(bus, sim_clock):
