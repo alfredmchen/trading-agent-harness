@@ -243,22 +243,129 @@ def test_peer_signal_event_direction_literal():
 # Plan 02 stubs (Tests 7-9) — skipped; Plan 02 will unskip and implement
 # ---------------------------------------------------------------------------
 
-@pytest.mark.skip(reason="Implemented in 06-02-PLAN — AgentLoop extension")
+@pytest.mark.skip(reason="Implemented in 06-02-PLAN Task 2 — AgentLoop extension")
 async def test_peer_signal_received_by_other_agent_not_self(bus, sim_clock):
     """Peer signal from agent-A is received by agent-B but not by agent-A itself (self-exclusion)."""
     pass
 
 
-@pytest.mark.skip(reason="Implemented in 06-02-PLAN — AgentLoop extension")
+@pytest.mark.skip(reason="Implemented in 06-02-PLAN Task 2 — AgentLoop extension")
 async def test_two_agent_loops_run_independently(bus, sim_clock):
     """Two AgentLoop instances with different agent_ids process events independently."""
     pass
 
 
-@pytest.mark.skip(reason="Implemented in 06-02-PLAN — AgentLoop extension")
 async def test_peer_context_in_prompt(bus, sim_clock):
-    """PeerSignalEvent context is injected into the next LLM prompt for the receiving agent."""
-    pass
+    """compose_snapshot injects peer signals as labeled non-instructional prompt section (D-02)."""
+    from trading_harness.agents.llm_provider import LLMProvider
+    captured_messages = []
+
+    mock_llm = MagicMock(spec=LLMProvider)
+    async def capture(messages):
+        captured_messages.append(messages)
+        return _make_trade_signal()
+    mock_llm.invoke = AsyncMock(side_effect=capture)
+
+    loop, _ = await _build_agent_loop(bus, sim_clock, mock_llm=mock_llm, agent_id="agent-self")
+    # Manually populate peer buffer (Plan 02 introduces _peer_signal_buffer attribute)
+    loop._peer_signal_buffer = [
+        _make_peer_signal(agent_id="agent-A", symbol="AAPL", direction="BUY", rationale="Strong momentum"),
+        _make_peer_signal(agent_id="agent-B", symbol="AAPL", direction="SELL", rationale="Reversal forming"),
+    ]
+    await loop.start()
+    await bus.start()
+
+    await bus.publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.1)
+
+    assert len(captured_messages) >= 1
+    user_content = captured_messages[0][1]["content"]
+    assert "Peer signals (context only" in user_content
+    assert "agent-A" in user_content
+    assert "Strong momentum" in user_content
+    assert "agent-B" in user_content
+    assert "Reversal forming" in user_content
+
+
+async def test_compose_snapshot_no_peer_signals_omits_section(bus, sim_clock):
+    """When peer_signals is empty (or absent), the prompt does NOT contain 'Peer signals' (D-02)."""
+    from trading_harness.agents.llm_provider import LLMProvider
+    captured = []
+    mock_llm = MagicMock(spec=LLMProvider)
+    async def capture(messages):
+        captured.append(messages)
+        return _make_trade_signal()
+    mock_llm.invoke = AsyncMock(side_effect=capture)
+
+    loop, _ = await _build_agent_loop(bus, sim_clock, mock_llm=mock_llm)
+    await loop.start()
+    await bus.start()
+    await bus.publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.1)
+
+    assert "Peer signals" not in captured[0][1]["content"]
+
+
+async def test_per_agent_system_prompt_used_when_provided(bus, sim_clock):
+    """AgentLoop with system_prompt argument propagates it to the LLM messages."""
+    from trading_harness.agents.llm_provider import LLMProvider
+    captured = []
+    mock_llm = MagicMock(spec=LLMProvider)
+    async def capture(messages):
+        captured.append(messages)
+        return _make_trade_signal()
+    mock_llm.invoke = AsyncMock(side_effect=capture)
+
+    loop, _ = await _build_agent_loop(
+        bus, sim_clock, mock_llm=mock_llm, system_prompt="CUSTOM_PROMPT_XYZ_PLAN_06_02",
+    )
+    await loop.start()
+    await bus.start()
+    await bus.publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.1)
+
+    assert captured[0][0]["role"] == "system"
+    assert captured[0][0]["content"] == "CUSTOM_PROMPT_XYZ_PLAN_06_02"
+
+
+async def test_default_system_prompt_used_when_none(bus, sim_clock):
+    """When system_prompt is None, the module-level SYSTEM_PROMPT is used (Pitfall 3 regression guard)."""
+    from trading_harness.agents.llm_provider import LLMProvider
+    from trading_harness.agents.snapshot import SYSTEM_PROMPT
+    captured = []
+    mock_llm = MagicMock(spec=LLMProvider)
+    async def capture(messages):
+        captured.append(messages)
+        return _make_trade_signal()
+    mock_llm.invoke = AsyncMock(side_effect=capture)
+
+    loop, _ = await _build_agent_loop(bus, sim_clock, mock_llm=mock_llm)
+    await loop.start()
+    await bus.start()
+    await bus.publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.1)
+
+    assert captured[0][0]["content"] == SYSTEM_PROMPT
+
+
+async def test_module_level_system_prompt_not_mutated(bus, sim_clock):
+    """Constructing AgentLoops with custom system prompts must NOT mutate the module SYSTEM_PROMPT (Pitfall 3)."""
+    from trading_harness.agents import snapshot as snapshot_module
+    original = snapshot_module.SYSTEM_PROMPT
+
+    from trading_harness.agents.llm_provider import LLMProvider
+    mock_llm = MagicMock(spec=LLMProvider)
+    mock_llm.invoke = AsyncMock(return_value=_make_trade_signal())
+
+    loop_a, _ = await _build_agent_loop(bus, sim_clock, mock_llm=mock_llm, system_prompt="A_PROMPT", agent_id="agent-A")
+    loop_b, _ = await _build_agent_loop(bus, sim_clock, mock_llm=mock_llm, system_prompt="B_PROMPT", agent_id="agent-B")
+    await loop_a.start()
+    await loop_b.start()
+    await bus.start()
+    await bus.publish(_make_indicator(symbol="BTC/USDT"))
+    await asyncio.sleep(0.1)
+
+    assert snapshot_module.SYSTEM_PROMPT == original, "module-level SYSTEM_PROMPT was mutated"
 
 
 # ---------------------------------------------------------------------------
