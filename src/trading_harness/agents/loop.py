@@ -39,6 +39,7 @@ from langfuse.langchain import CallbackHandler
 logger = structlog.get_logger(__name__)
 
 NEWS_BUFFER_MAX = 10
+PEER_BUFFER_MAX = 100  # CR-01: bounded peer signal buffer — prevents unbounded growth on halted agents
 AGENT_ID_DEFAULT = "single-agent-v1"
 
 
@@ -81,7 +82,8 @@ class AgentLoop:
         # Phase 6: per-agent system prompt override (D-05). None = use module SYSTEM_PROMPT (Pitfall 3).
         self._system_prompt: str | None = system_prompt
         # Phase 6: rolling buffer of received peer signals from OTHER agents (D-02, Pitfall 6 bounded).
-        self._peer_signal_buffer: list[PeerSignalEvent] = []
+        # CR-01: use bounded deque so a halted or slow agent cannot accumulate signals indefinitely.
+        self._peer_signal_buffer: deque = deque(maxlen=PEER_BUFFER_MAX)
 
         ctx = settings.agent.context_bars
         self._indicator_buffer: DefaultDict[str, deque] = defaultdict(
