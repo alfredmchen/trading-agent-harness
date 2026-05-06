@@ -499,10 +499,53 @@ async def test_hold_signal_still_publishes_peer_event(bus, sim_clock):
 
 
 # ---------------------------------------------------------------------------
-# Plan 03 stub (Test 10) — skipped; Plan 03 will unskip and implement
+# Plan 03: Test 10 — decision rows queryable by agent_id (AGENT-03 success criterion 3)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.skip(reason="Implemented in 06-03-PLAN — TradingPipeline composition")
-async def test_decision_rows_queryable_by_agent_id(tmp_path):
-    """Decision rows can be filtered by agent_id using the idx_decisions_agent_id index."""
-    pass
+async def test_decision_rows_queryable_by_agent_id(tmp_path, sim_clock, monkeypatch):
+    """Each agent's decision rows are independently queryable by agent_id (AGENT-03 success criterion 3)."""
+    import aiosqlite
+    from trading_harness.agents.logger import DecisionLogger, DecisionRow
+
+    monkeypatch.chdir(tmp_path)
+    db_path = tmp_path / "rows.db"
+    # Two separate DecisionLogger instances writing to the same DB
+    logger_a = DecisionLogger(db_path=str(db_path))
+    logger_b = DecisionLogger(db_path=str(db_path))
+    await logger_a.start()
+    await logger_b.start()
+
+    sig_a = _make_trade_signal(symbol="AAPL", direction="BUY")
+    sig_b = _make_trade_signal(symbol="BTC/USDT", direction="SELL")
+    row_a = DecisionRow(
+        ts=sim_clock.now(), symbol="AAPL", agent_id="agent-A",
+        snapshot={}, prompt="p", llm_response="r", signal=sig_a,
+        risk_outcome="approved", fill_outcome=None,
+    )
+    row_b = DecisionRow(
+        ts=sim_clock.now(), symbol="BTC/USDT", agent_id="agent-B",
+        snapshot={}, prompt="p", llm_response="r", signal=sig_b,
+        risk_outcome="approved", fill_outcome=None,
+    )
+    await logger_a.write(row_a)
+    await logger_b.write(row_b)
+    await logger_a.stop()
+    await logger_b.stop()
+
+    # Query directly — verify per-agent isolation
+    async with aiosqlite.connect(str(db_path)) as conn:
+        cur = await conn.execute("SELECT agent_id, symbol FROM decisions WHERE agent_id = ?", ("agent-A",))
+        rows = await cur.fetchall()
+        assert len(rows) == 1
+        assert rows[0] == ("agent-A", "AAPL")
+
+        cur = await conn.execute("SELECT agent_id, symbol FROM decisions WHERE agent_id = ?", ("agent-B",))
+        rows = await cur.fetchall()
+        assert len(rows) == 1
+        assert rows[0] == ("agent-B", "BTC/USDT")
+
+        # Verify agent_id index exists for performant queries
+        cur = await conn.execute("PRAGMA index_list('decisions')")
+        idx_rows = await cur.fetchall()
+        idx_names = {row[1] for row in idx_rows}
+        assert "idx_decisions_agent_id" in idx_names

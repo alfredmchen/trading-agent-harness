@@ -23,7 +23,7 @@
 
 - [x] **AGENT-01**: Agent interface abstracts over LLM providers — any agent can use Claude, GPT-4o, Gemini, or any OpenAI-compatible model by changing a config value, not code
 - [x] **AGENT-02**: Harness runs a single-agent decision loop: agent receives market data + indicators + news context, produces a structured trade signal (symbol, direction, size, rationale)
-- [ ] **AGENT-03**: Harness supports multi-agent coordination: multiple agents can run concurrently, share signals, and pass reasoning to each other via the event bus
+- [x] **AGENT-03**: Harness supports multi-agent coordination: multiple agents can run concurrently, share signals, and pass reasoning to each other via the event bus
 - [x] **AGENT-04**: Every agent decision is logged to a persistent reasoning store: inputs received, reasoning steps, signal emitted, timestamp
 
 ### Risk & Execution
@@ -88,7 +88,7 @@
 | OBS-02 | Phase 4 | Complete |
 | OBS-03 | Phase 4 | Complete |
 | RISK-03 | Phase 5 | Pending |
-| AGENT-03 | Phase 6 | Pending |
+| AGENT-03 | Phase 6 | Implemented |
 
 **Coverage:**
 - v1 requirements: 18 total
@@ -97,4 +97,4 @@
 
 ---
 *Requirements defined: 2026-05-02*
-*Last updated: 2026-05-03 after Phase 3 implementation (AGENT-01, AGENT-02, AGENT-04, RISK-01, RISK-02 Implemented)*
+*Last updated: 2026-05-04 after Phase 6 implementation (AGENT-03 Implemented)*
